@@ -1281,6 +1281,13 @@ tr.is-current td{background:var(--accent-soft)}
               </div>
               <p class="hint">Incluye trabajos, técnicos, inventario, ventas, reposiciones, deudores y cuadres de caja. La restauración solo <b>añade</b> lo que falta; nunca borra ni sobrescribe.</p>
             </div>
+            <div class="card" id="autoBackupCard" hidden>
+              <div class="card-head"><h3><svg class="icon"><use href="#i-clock"/></svg>Respaldo automático diario</h3></div>
+              <p id="autoBackupState" style="margin:0 0 10px"></p>
+              <div class="field"><label for="autoBackupSel">Copias guardadas</label><select id="autoBackupSel"></select></div>
+              <div class="btn-stack" style="margin-top:10px"><button class="btn btn-secondary" data-action="auto-backup-download"><svg class="icon"><use href="#i-download"/></svg>Descargar esta copia</button></div>
+              <p class="hint">Se hace sola cada día a las 2:00 de la mañana, con todos tus datos. Se guardan 30 días y una copia por mes durante un año. Descarga una de vez en cuando y guárdala fuera de Supabase.</p>
+            </div>
             <div class="card">
               <div class="card-head"><h3><svg class="icon"><use href="#i-image"/></svg>Apariencia</h3></div>
               <div class="btn-stack">
@@ -1909,6 +1916,7 @@ function showPanel(p){
   if (p === 'sales' && !loaded.sales) { loaded.sales = true; renderSaleSearch(); renderCart(); loadSales().catch(err => handleError(err, 'Ventas')); }
   if (p === 'repo' && !loaded.repo) { loaded.repo = true; loadRepo().catch(err => handleError(err, 'Productos por comprar')); loadRepoHistory().catch(err => handleError(err, 'Historial')); }
   if (p === 'order') loadOrder().catch(err => handleError(err, 'Enviar pedido'));
+  if (p === 'config') loadAutoBackups().catch(err => console.warn(err));
   if (p === 'cash') loadCash().catch(err => handleError(err, 'Cuadre de caja'));
   if (p === 'report') loadTechReportSelector();
   if (p === 'debt') { renderPendingTasks(); renderDebts(); }
@@ -4560,6 +4568,23 @@ async function exportFullBackup(btn){
   if (!ok) toast('No se pudo crear el respaldo. No se ha borrado nada.', 'error');
   return ok;
 }
+// Copias diarias que hace la propia base de datos (actualizacion_v5_respaldos.sql). La app solo las ve y las descarga.
+async function loadAutoBackups(){
+  const { data, error } = await db.rpc('respaldos_lista');
+  $('autoBackupCard').hidden = !!error; if (error) { console.warn('Respaldo automático', error); return; }
+  const st = $('autoBackupState'), last = data[0], when = c => `${fmtDate(localDateOf(c.creado_en))} ${timeOf(c.creado_en)}`;
+  const late = !last || Date.now() - new Date(last.creado_en) > 36 * 36e5;
+  st.innerHTML = `<span class="pill ${late ? 'st-unpaid' : 'st-paid'}">${late ? 'Revisar' : 'Al día'}</span> ${last ? `Última copia: <b>${esc(when(last))}</b>` : 'Todavía no hay copias.'}${late && last ? '<br><span class="line-error">Lleva más de un día sin hacerse. Descarga un respaldo a mano y avisa para revisarlo.</span>' : ''}`;
+  $('autoBackupSel').innerHTML = data.map(c => `<option value="${esc(c.id)}">${esc(when(c))} · ${plural(num(c.trabajos), 'trabajo', 'trabajos')}, ${plural(num(c.productos), 'producto', 'productos')}</option>`).join('');
+}
+async function downloadAutoBackup(btn){
+  const id = $('autoBackupSel').value; if (!id) { toast('Todavía no hay copias', 'warn'); return; }
+  await withBusy(btn, async () => {
+    const data = await q(db.rpc('respaldo_descargar', { p_id: Number(id) }));
+    downloadFile(`respaldo_diario_acosta_${localDateOf(data.created_at)}.json`, JSON.stringify(data, null, 1), 'application/json');
+    toast('Copia descargada', 'success');
+  });
+}
 async function restoreFromJSON(e){
   const file = e.target.files[0];
   e.target.value = '';
@@ -5402,6 +5427,7 @@ const ACTIONS = {
   'export-tasks': el => exportCSV(el),
   'pick-tasks-csv': () => $('csvInput').click(),
   'restore-tasks-backup': el => restoreTasksFromBackup(el),
+  'auto-backup-download': el => downloadAutoBackup(el),
   'export-full-backup': el => exportFullBackup(el),
   'pick-json-backup': () => $('jsonInput').click(),
   'clear-tasks': () => clearAllTasks(),
@@ -5545,7 +5571,7 @@ function bindUI(){
    El Service Worker (sw.js) solo guarda los archivos públicos de la app.
    Nunca guarda el inicio de sesión ni las respuestas de Supabase.
    ===================================================================== */
-const APP_VERSION = '2026.12.27-5';   // igual que VERSION en sw.js
+const APP_VERSION = '2026.12.27-6';   // igual que VERSION en sw.js
 let CASH_UNSAVED = false;
 let PWA_REG = null, PWA_PROMPT = null, PWA_RELOADING = false, PWA_UPDATING = false, PWA_LEAVING = false;
 // Acciones que no guardan nada (navegar, abrir ventanas, ordenar…): se permiten sin conexión.
