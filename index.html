@@ -362,6 +362,8 @@ table.data tr.is-void td.actions-cell,table.data tr.is-void td.status-cell{text-
 .inv-line{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-top:8px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .inv-line-top{display:flex;justify-content:space-between;gap:10px;width:100%;align-items:flex-start}
 .inv-line-top .pill{flex:none}
+@media(min-width:641px){#cartTable input[data-cart="precio"]{min-width:88px}}
+.inv-job{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:8px}
 .inv-line input,.inv-line .prod-results{width:100%}
 .inv-line .prod-results:empty{display:none}
 .debt-src+.debt-src{margin-top:6px}
@@ -3724,18 +3726,68 @@ function parseInvoice(pages){
   if (diff) lines.reduce((a, l) => l.gross > a.gross ? l : a).gross += diff;
   return { ...inv, total: cents(total), lines: lines.map(l => ({ code: l.code, desc: l.desc || l.code, qty: l.qty, gross: l.gross, pid: null, skip: false, why: '' })) };
 }
-// Solo se empareja sola una línea cuando el código Y el nombre concuerdan, o el nombre es idéntico.
+// Palabras que distinguen un producto. Iguala las formas de escribirlo: «A/A LIBERA DE 12000 BTU» = «LIBERA 12BTU», «12K/18K» = «12-18BTU».
+const INV_STOP = new Set(['aa', 'ac', 'de', 'del', 'para', 'con', 'por', 'btu', 'kbtu', 'aire', 'acondicionado', 'split', 'minisplit', 'mini', 'tipo', 'el', 'la']);
+function invWords(s){
+  const w = searchKey(s).replace(/(\d)(?=[a-z])|([a-z])(?=\d)/g, '$1$2 ').split(' ')
+    .map(x => /^\d+$/.test(x) ? String(Number(x) >= 1000 && Number(x) % 1000 === 0 ? Number(x) / 1000 : Number(x)) : x)
+    .filter(x => /^\d+$/.test(x) || (x.length > 1 && !INV_STOP.has(x)));
+  return [...new Set(w)];
+}
+function invAlike(a, b){
+  const A = invWords(a), B = new Set(invWords(b)), isNum = x => /^\d+$/.test(x);
+  if (!A.length) return 0;
+  // si los dos llevan números (capacidad, medida) y ninguno coincide, no es el mismo producto
+  if (A.some(isNum) && [...B].some(isNum) && !A.some(x => isNum(x) && B.has(x))) return 0;
+  return A.filter(x => B.has(x)).length / A.length;
+}
+const INV_SERVICE = /^(servicio|(des)?instalacion|desmontaje|mano de obra|mantenimiento|tratamiento|revision|inspeccion|diagnostico|visita|limpieza|reparacion|punto electrico)\b/;
+const invCode = c => norm(c).replace(/^0+(?=.)/, '');
+// Lo que ya elegiste en otra factura para ese código (se guarda en «ajustes», igual en todos los dispositivos).
+let INV_MEM = {};
+async function loadInvoiceMemory(){
+  if (!FEATURES.pedido) return;
+  const r = await q(db.from('ajustes').select('valor').eq('clave', 'factura_codigos'));
+  INV_MEM = safeJSON(r[0] && r[0].valor, null) || {};
+}
+async function learnInvoiceLine(l, value){
+  if (!FEATURES.pedido || !l.code) return;
+  await loadInvoiceMemory();
+  if (value) INV_MEM[invCode(l.code)] = { d: l.desc, ...value }; else delete INV_MEM[invCode(l.code)];
+  await q(db.from('ajustes').upsert({ clave: 'factura_codigos', valor: JSON.stringify(INV_MEM) }, { onConflict: 'clave' }));
+}
+// Se empareja sola una línea cuando el código Y el nombre concuerdan, o el nombre es idéntico. Si hay duda, se pregunta.
 function matchInvoiceLine(l){
-  const words = s => searchKey(s).split(' ').filter(w => w.length >= 3);
-  const same = p => { const a = new Set(words(p.name)); const b = words(l.desc); return b.length ? b.filter(w => a.has(w)).length / b.length : 0; };
-  const byCode = l.code ? PRODUCTS.filter(p => norm(p.code) === norm(l.code)) : [];
+  const mem = l.code ? INV_MEM[invCode(l.code)] : null;
+  if (mem && invAlike(l.desc, mem.d) > 0.5) {
+    if (mem.s) { l.skip = true; return null; }
+    if (prodById(mem.p)) return prodById(mem.p).id;
+  }
+  let byCode = l.code ? PRODUCTS.filter(p => norm(p.code) === norm(l.code)) : [];
+  if (!byCode.length && l.code) byCode = PRODUCTS.filter(p => p.code && invCode(p.code) === invCode(l.code));   // 000957 = 957
   const exact = PRODUCTS.filter(p => searchKey(p.name) && searchKey(p.name) === searchKey(l.desc));
   const both = byCode.filter(p => exact.includes(p));
   if (both.length === 1) return both[0].id;
-  if (byCode.length === 1 && same(byCode[0]) >= 0.5) return byCode[0].id;
+  if (byCode.length === 1 && invAlike(l.desc, byCode[0].name) > 0.5) return byCode[0].id;
   if (!byCode.length && exact.length === 1) return exact[0].id;
+  const d = searchKey(l.desc);
+  if (INV_SERVICE.test(d) || SERVICES.some(s => searchKey(s.nombre) === d)) { l.skip = true; return null; }
   l.why = byCode.length > 1 ? `Hay ${byCode.length} productos con el código ${l.code}: elige cuál es.` : byCode.length ? `El código ${l.code} de tu inventario es «${byCode[0].name}»: confirma si es el mismo.` : 'No está en tu inventario con ese código ni con ese nombre.';
   return null;
+}
+// Trabajos del calendario que pueden ser esta misma factura: mismo importe, o mismo cliente en fechas cercanas.
+function invoiceSameJobs(inv){
+  const words = s => searchKey(s).split(' ').filter(w => w.length > 2 && !/\d/.test(w) && !['sra', 'srta', 'senor', 'senora', 'del', 'los', 'las'].includes(w));
+  const cli = new Set(words(inv.cliente)), prods = new Set(inv.lines.flatMap(l => words(l.desc)).filter(w => !INV_STOP.has(w) && !INV_SERVICE.test(w)));
+  const known = CLI_SEL.sale;
+  return TASKS.map(t => {
+    if (t.estado === 'cancelado' || !(t.value > 1)) return null;
+    const days = Math.abs(parseISO(t.date) - parseISO(inv.fecha)) / 864e5; if (!(days <= 15)) return null;
+    const names = words(t.client).filter(w => cli.has(w)).length, same = Math.abs(t.value - inv.total / 100) <= 1;
+    const what = words(t.title).some(w => prods.has(w));
+    const ok = same || names >= 2 || (names === 1 && what) || (known != null && sameId(t.cliente_id, known));
+    return ok ? { t, score: (same ? 4 : 0) + names + (what ? 1 : 0) - days / 100 } : null;
+  }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 2).map(x => x.t);
 }
 // El precio de venta admite 2 decimales: si no divide exacto, se reparte en dos precios para que el total sea el de la factura.
 function invoiceCartRows(l, i){
@@ -3774,7 +3826,7 @@ async function openInvoice(e){
         if (!ok) return;
         safeSet('acosta_ruc_emisor', inv.ruc);
       }
-      await cargarInventario();
+      await Promise.all([cargarInventario(), loadInvoiceMemory()]);
       const prev = await findInvoiceSale(inv.numero);
       if (prev.active) { await uiAlert(`La factura ${inv.numero} ya está registrada como venta #${prev.active.id} (${fmtDate(prev.active.fecha)}). No se añadió otra vez.`); return; }
       // Identificador fijo por factura: aunque se suba en dos dispositivos a la vez, solo se registra una venta.
@@ -3813,6 +3865,7 @@ function renderInvoice(){
   const box = $('invoiceBox'), inv = SALE_INVOICE;
   box.hidden = !inv; if (!inv) { box.innerHTML = ''; return; }
   const jobs = invoiceJobWarnings(inv), skipped = inv.lines.filter(l => l.skip).reduce((a, l) => a + l.gross, 0), pend = invoicePending();
+  const same = invoiceSameJobs(inv), none = !pend.length && inv.lines.every(l => l.skip);
   const need = new Map(); inv.lines.forEach(l => { if (!l.skip && l.pid != null) need.set(idKey(l.pid), (need.get(idKey(l.pid)) || 0) + l.qty); });
   box.innerHTML = `
     <div class="cal-stats" style="margin:12px 0">
@@ -3823,25 +3876,29 @@ function renderInvoice(){
     </div>
     ${inv.lines.map((l, i) => {
       const p = prodById(l.pid), short = p && !l.skip && need.get(idKey(p.id)) > availableFor(p.id);
-      const state = l.skip ? '<span class="pill">No se descuenta</span>' : !p ? '<span class="pill st-unpaid">Elige el producto</span>' : short ? '<span class="pill st-unpaid">Falta stock</span>' : '<span class="pill st-paid">Encontrado</span>';
+      const frac = p && !l.skip && !Number.isInteger(l.qty);
+      const state = frac ? '<span class="pill st-unpaid">Cantidad con decimales</span>' : l.skip ? '<span class="pill">No se descuenta</span>' : !p ? '<span class="pill st-unpaid">Elige el producto</span>' : short ? '<span class="pill st-unpaid">Falta stock</span>' : '<span class="pill st-paid">Encontrado</span>';
       return `<div class="inv-line">
         <div class="inv-line-top"><div><b>${fmtQty(l.qty)} × ${esc(l.desc)}</b><div class="hint">Código ${esc(l.code || '—')} · ${formatMoney(l.gross / 100)} con IVA</div></div>${state}</div>
         ${p && !l.skip ? `<div class="hint">En tu inventario: ${esc(p.name)} · ${fmtQty(availableFor(p.id))} disponibles</div>` : ''}
+        ${frac ? `<div class="line-error">Tu inventario cuenta unidades enteras y aquí son ${fmtQty(l.qty)}. Pulsa «Cambiar» y márcalo como que no es de tu inventario, o corrige la cantidad abajo, en «Nueva venta».</div>` : ''}
         ${short ? `<div class="line-error">Hacen falta ${fmtQty(need.get(idKey(p.id)))}. Corrige la cantidad si en el local sí las tienes.</div><button class="btn btn-sm btn-secondary" data-action="edit-product" data-id="${esc(p.id)}">${icon('edit')}Corregir inventario</button>` : ''}
         ${!p && !l.skip ? `<div class="hint">${esc(l.why)}</div>
           <input type="search" data-inv-search="${i}" placeholder="Buscar en el inventario…" aria-label="Buscar producto para ${esc(l.desc)}" autocomplete="off"><div class="prod-results" id="invRes${i}"></div>
           <button class="btn btn-sm btn-secondary" data-action="inv-skip" data-i="${i}">Es un servicio o no es de mi inventario</button>` : ''}
-        ${l.skip || (p && l.picked) ? `<button class="btn btn-sm btn-ghost" data-action="inv-undo" data-i="${i}">${icon('undo')}Cambiar</button>` : ''}
+        ${l.skip || p ? `<button class="btn btn-sm btn-ghost" data-action="inv-undo" data-i="${i}">${icon('undo')}Cambiar</button>` : ''}
       </div>`;
     }).join('')}
-    ${skipped ? `<p class="hint">${formatMoney(skipped / 100)} no entran en esta venta porque no son productos del inventario. Si es mano de obra, regístrala como trabajo en el Calendario.</p>` : ''}
+    ${skipped && !none ? `<p class="hint">${formatMoney(skipped / 100)} no entran en esta venta porque no son productos del inventario. Si es mano de obra, regístrala como trabajo en el Calendario.</p>` : ''}
+    ${none ? `<div class="banner info" style="margin:12px 0">${icon('info')}<div>Esta factura no tiene productos de tu inventario, así que no hay nada que descontar ni venta que registrar. La mano de obra va como trabajo en el Calendario.</div></div>` : ''}
+    ${same.length ? `<div class="banner warn" style="margin:12px 0">${icon('alert')}<div>Puede que ya tengas este cobro en el Calendario. No sumes el mismo dinero dos veces en la caja:${same.map(t => `<div class="inv-job"><span><b>${esc(t.client || 'Sin cliente')}</b> · ${esc(t.title)} · ${fmtDate(t.date)} · ${formatMoney(t.value)}</span><button class="btn btn-sm btn-secondary" data-action="edit-task" data-id="${esc(t.id)}">Ver trabajo</button></div>`).join('')}</div></div>` : ''}
     ${jobs.length ? `<div class="banner warn" style="margin:12px 0">${icon('alert')}<div>Ojo, no lo descuentes dos veces. Ya salió o está reservado: ${esc(jobs.join('; '))}. Si es la misma entrega, no registres esta venta.</div></div>` : ''}
     <div class="form-row" style="margin-top:12px">
       <div class="field"><label for="invMethod">¿Cómo te pagó?</label><select id="invMethod">${[...$('saleMethod').options].map(o => `<option value="${o.value}"${o.value === $('saleMethod').value ? ' selected' : ''}>${esc(o.text)}</option>`).join('')}</select></div>
       <button class="btn btn-secondary" data-action="clear-cart">Descartar</button>
       <button class="btn btn-success" id="invConfirmBtn" data-action="confirm-sale"${pend.length || !CART.length ? ' disabled' : ''}>${icon('check')}Registrar venta</button>
     </div>
-    <p class="hint" style="margin:8px 0 0">${pend.length ? `Falta elegir ${plural(pend.length, 'producto', 'productos')}.` : 'Al registrarla se descuenta del inventario y pasa a «Productos por comprar». Puedes cambiar cliente, fecha o precios abajo, en «Nueva venta».'}</p>`;
+    <p class="hint" style="margin:8px 0 0">${none ? '' : pend.length ? `Falta elegir ${plural(pend.length, 'producto', 'productos')}. La app recordará lo que elijas para la próxima factura.` : 'Al registrarla se descuenta del inventario y pasa a «Productos por comprar». Puedes cambiar cliente, fecha o precios abajo, en «Nueva venta».'}</p>`;
 }
 function renderInvoicePick(inp){
   const f = inp.value.trim(), box = $('invRes' + inp.dataset.invSearch); if (!box) return;
@@ -3851,6 +3908,7 @@ function renderInvoicePick(inp){
 function setInvoiceLine(i, change){
   const l = SALE_INVOICE && SALE_INVOICE.lines[i]; if (!l) return;
   Object.assign(l, change);
+  learnInvoiceLine(l, l.skip ? { s: 1 } : l.pid != null ? { p: String(l.pid) } : null).catch(err => console.warn('Memoria de facturas', err));
   CART = CART.filter(r => r.inv !== i);
   if (!l.skip && l.pid != null) CART.push(...invoiceCartRows(l, i));
   renderCart(); renderInvoice();
@@ -5316,9 +5374,9 @@ const ACTIONS = {
   'clear-cart': () => { if (EDITING_SALE) cancelCorrection(); else clearCart(); },
   'confirm-sale': el => confirmSale(el),
   'pick-invoice': () => $('invoiceFile').click(),
-  'inv-pick': el => setInvoiceLine(Number(el.dataset.i), { pid: el.dataset.id, picked: true }),
+  'inv-pick': el => setInvoiceLine(Number(el.dataset.i), { pid: el.dataset.id }),
   'inv-skip': el => setInvoiceLine(Number(el.dataset.i), { skip: true, pid: null }),
-  'inv-undo': el => setInvoiceLine(Number(el.dataset.i), { skip: false, pid: null, picked: false, why: 'Elige el producto que corresponde.' }),
+  'inv-undo': el => setInvoiceLine(Number(el.dataset.i), { skip: false, pid: null, why: 'Elige el producto que corresponde.' }),
   'sales-range': el => withBusy(el, () => salesRange(el.dataset.range)),
   'load-sales': el => withBusy(el, () => loadSales()),
   'void-sale': el => voidSale(el.dataset.id),
@@ -5487,7 +5545,7 @@ function bindUI(){
    El Service Worker (sw.js) solo guarda los archivos públicos de la app.
    Nunca guarda el inicio de sesión ni las respuestas de Supabase.
    ===================================================================== */
-const APP_VERSION = '2026.12.27-4';   // igual que VERSION en sw.js
+const APP_VERSION = '2026.12.27-5';   // igual que VERSION en sw.js
 let CASH_UNSAVED = false;
 let PWA_REG = null, PWA_PROMPT = null, PWA_RELOADING = false, PWA_UPDATING = false, PWA_LEAVING = false;
 // Acciones que no guardan nada (navegar, abrir ventanas, ordenar…): se permiten sin conexión.
