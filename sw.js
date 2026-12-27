@@ -13,7 +13,7 @@
    index.html). Los dispositivos verán «Hay una versión nueva».
    ===================================================================== */
 'use strict';
-const VERSION = '2026.12.24-pwa1';
+const VERSION = '2026.12.27-1';
 const CACHE = 'acosta-app-' + VERSION;
 const SHELL = [
   './', './index.html', './manifest.webmanifest',

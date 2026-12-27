@@ -348,6 +348,8 @@ table.data tr.is-void td.actions-cell,table.data tr.is-void td.status-cell{text-
 .danger-zone h3 .icon{color:var(--danger)}
 
 /* ---------- modales ---------- */
+.debt-src+.debt-src{margin-top:6px}
+.debt-src>.icon{width:14px;height:14px;vertical-align:-2px;color:var(--muted)}
 .modal-backdrop{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(5,15,30,.55);backdrop-filter:blur(3px)}
 .modal-backdrop.open{display:flex;animation:fade .18s ease}
 .modal-backdrop.top{z-index:120}
@@ -1049,7 +1051,7 @@ tr.is-current td{background:var(--accent-soft)}
         <!-- ================= DEUDORES ================= -->
         <section id="panel-debt" class="panel" aria-labelledby="h-debt">
           <div class="page-head">
-            <div><h2 id="h-debt">Deudores</h2><p>Clientes que te deben dinero.</p></div>
+            <div><h2 id="h-debt">Deudores</h2><p>Todos los clientes que te deben: los trabajos del calendario con saldo y las deudas que añades a mano, juntos.</p></div>
           </div>
           <div id="localDebtBanner" class="banner info" hidden>
             <svg class="icon"><use href="#i-info"/></svg>
@@ -1060,9 +1062,11 @@ tr.is-current td{background:var(--accent-soft)}
             <div class="kpi"><div class="k-label">Deudores</div><div class="k-value" id="statDebtors">0</div></div>
             <div class="kpi red"><div class="k-label">Total adeudado</div><div class="k-value" id="statDebtTotal">$0.00</div></div>
             <div class="kpi yellow"><div class="k-label">Saldo de trabajos del calendario</div><div class="k-value" id="statTaskDebt">$0.00</div></div>
+            <div class="kpi"><div class="k-label">Deudas añadidas a mano</div><div class="k-value" id="statManualDebt">$0.00</div></div>
           </div>
           <div class="card">
             <div class="card-head"><h3><svg class="icon"><use href="#i-plus"/></svg>Añadir deudor</h3></div>
+            <p class="hint" style="margin:-6px 0 10px">Los trabajos del calendario con saldo ya aparecen solos en la lista. Usa este formulario solo para deudas que no vienen de un trabajo.</p>
             <div class="form-row">
               <div class="field cli-field" style="flex:2 1 200px"><label for="debName">Nombre del cliente</label><input id="debName" type="text" placeholder="Nombre del cliente" autocomplete="off"><div class="cli-sug" id="sug_debt" role="listbox" hidden></div><div class="cli-badge" id="cliBadge_debt" hidden></div></div>
               <div class="field needs-cli" style="flex:1 1 150px"><label for="debPhone">Teléfono (opcional)</label><input id="debPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="0991234567"></div>
@@ -1076,7 +1080,7 @@ tr.is-current td{background:var(--accent-soft)}
             <div class="filter-row"><div class="field grow"><input id="debtFilter" type="search" placeholder="Buscar deudor por nombre, teléfono o nota…" aria-label="Buscar deudor"></div><div class="sort-ctl" data-sort="debts"></div></div>
             <div class="table-wrap">
               <table class="data rtable" id="debtTable">
-                <thead><tr><th>Cliente</th><th class="num">Monto</th><th>Nota</th><th>Acción</th></tr></thead>
+                <thead><tr><th>Cliente</th><th class="num">Debe</th><th>De dónde viene</th><th>Acción</th></tr></thead>
                 <tbody></tbody>
               </table>
             </div>
@@ -1086,7 +1090,7 @@ tr.is-current td{background:var(--accent-soft)}
               <h3><svg class="icon"><use href="#i-calendar"/></svg>Trabajos del calendario con saldo pendiente</h3>
               <div class="sort-ctl" data-sort="pend"></div>
             </div>
-            <p class="hint" style="margin:-6px 0 10px">Solo consulta: se calcula desde el calendario, no crea deudas nuevas.</p>
+            <p class="hint" style="margin:-6px 0 10px">El detalle de cada trabajo. Estos saldos ya están sumados en la lista de deudores; al registrar un pago se actualizan los dos y el calendario.</p>
             <div class="table-wrap">
               <table class="data rtable" id="pendingTasksTable">
                 <thead><tr><th>Fecha</th><th>Hora</th><th>Cliente</th><th>Trabajo</th><th class="num">Valor</th><th class="num">Pagado</th><th class="num">Saldo</th><th>Estado</th><th></th></tr></thead>
@@ -1274,6 +1278,17 @@ tr.is-current td{background:var(--accent-soft)}
 </div>
 
 <!-- Editar trabajo -->
+<div id="modalDebtorDetail" class="modal-backdrop" aria-hidden="true">
+  <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="debtorDetailTitle">
+    <div class="modal-head">
+      <div><h4 id="debtorDetailTitle">Deudor</h4><div class="small muted">Todo lo que debe este cliente</div></div>
+      <button class="btn btn-ghost btn-icon" data-close="modalDebtorDetail" aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body" id="debtorDetailBody"></div>
+    <div class="modal-foot"><button class="btn btn-secondary" data-close="modalDebtorDetail">Cerrar</button></div>
+  </div>
+</div>
+
 <div id="modalEditTask" class="modal-backdrop top" aria-hidden="true">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalEditTitle">
     <div class="modal-head">
@@ -1644,6 +1659,7 @@ function closeDialog(id){
   if (id === 'modalPay') payingTaskId = null;
   if (id === 'modalProduct') editingProductId = null;
   if (id === 'modalDebtor') editingDebtId = null;
+  if (id === 'modalDebtorDetail') openDebtorKey = null;
   if (id === 'modalAsk' && ASK_RESOLVE) { const r = ASK_RESOLVE; ASK_RESOLVE = null; r(null); }
   if (!document.querySelector('.modal-backdrop.open')) document.body.classList.remove('modal-open');
 }
@@ -1823,7 +1839,7 @@ function showPanel(p){
   if (p === 'repo' && !loaded.repo) { loaded.repo = true; loadRepo().catch(err => handleError(err, 'Productos por comprar')); loadRepoHistory().catch(err => handleError(err, 'Historial')); }
   if (p === 'cash') loadCash().catch(err => handleError(err, 'Cuadre de caja'));
   if (p === 'report') loadTechReportSelector();
-  if (p === 'debt') renderPendingTasks();
+  if (p === 'debt') { renderPendingTasks(); renderDebts(); }
   if (p === 'cli') renderClients();
   if (p === 'serv') renderServices();
 }
@@ -1987,6 +2003,7 @@ function refreshTaskViews(){
   renderDayList();
   if (dayModalDate) renderDayModal(dayModalDate);
   renderPendingTasks();
+  renderDebts();
   if (lastReport) renderTechReport();
   loadTechReportSelector();
 }
@@ -2073,6 +2090,7 @@ function taskCardHTML(t){
         <span>Valor: <b>${formatMoney(t.value)}</b></span>
         <span>Pagado: <b>${formatMoney(t.paid)}</b></span>
         <span>Saldo: <b>${formatMoney(balance)}</b></span>
+        ${debtorLinkHTML(t)}
       </div>
       ${t.quantity && norm(workLabel(t)) !== norm(t.title) ? `<div class="task-meta"><span>Descripción: <b>${esc(t.title)}</b></span></div>` : ''}
       ${linesSummaryHTML(t)}
@@ -3158,8 +3176,7 @@ function renderSummary(){
   $('statInventory').textContent = formatMoney(PRODUCTS.reduce((a, p) => a + p.qty * p.price, 0));
   $('statOut').textContent = PRODUCTS.filter(p => p.qty - reservedOf(p.id) <= 0).length;
   $('statLow').textContent = PRODUCTS.filter(p => { const d = p.qty - reservedOf(p.id); return d > 0 && d <= 5; }).length;
-  $('statDebtors').textContent = DEBTS.length;
-  $('statDebtTotal').textContent = formatMoney(DEBTS.reduce((a, d) => a + num(d.amount), 0));
+  renderDebtStats();
 }
 async function addProduct(btn){
   const code = $('prodCode').value.trim(), name = $('prodName').value.trim();
@@ -3622,20 +3639,134 @@ function renderLocalDebtBanner(){
   $('localDebtBanner').hidden = !pending.length;
   $('localDebtBannerText').textContent = `Hay ${pending.length} deudor(es) guardado(s) solo en este dispositivo (versión anterior). Puedes revisarlos y pasarlos a la nube para verlos en todos los dispositivos.`;
 }
+/* Deudores = trabajos del calendario con saldo + deudas añadidas a mano, agrupados por cliente.
+   Se calcula siempre desde los registros originales: no se copia ni se guarda nada, así ninguna
+   deuda se cuenta dos veces y un pago se refleja a la vez en calendario, clientes y deudores.
+   Se agrupa por el cliente registrado (id) o, si el registro no está vinculado, por el nombre escrito. */
+const NO_CLIENT_KEY = 'sin-cliente';
+let openDebtorKey = null;
+let DEBTORS_CACHE = { t: null, d: null, c: null, n: -1, list: [] };
+function taskOwes(t){ return t.paid < t.value && t.estado !== 'cancelado'; }
+function taskBalance(t){ return t.value - Math.max(0, t.paid); }
+function debtorKey(clienteId, name){
+  if (clientById(clienteId)) return 'c:' + idKey(clienteId);
+  const n = norm(name).replace(/\s+/g, ' ');
+  return n ? 'n:' + n : NO_CLIENT_KEY;
+}
+function debtorList(){
+  const k = DEBTORS_CACHE;
+  if (k.t === TASKS && k.d === DEBTS && k.c === CLIENTS && k.n === DEBTS.length) return k.list;
+  const m = new Map();
+  const get = (clienteId, name) => {
+    const key = debtorKey(clienteId, name);
+    if (!m.has(key)) {
+      const c = clientById(clienteId);
+      m.set(key, { id: key, key, client: c, name: c ? c.nombre : String(name || '').trim() || 'Sin cliente indicado', tasks: [], debts: [], taskBal: 0, debtBal: 0, amount: 0, first: '', last: '' });
+    }
+    return m.get(key);
+  };
+  const stamp = (g, date) => { if (!date) return; if (!g.first || date < g.first) g.first = date; if (date > g.last) g.last = date; };
+  TASKS.forEach(t => { if (!taskOwes(t)) return; const g = get(t.cliente_id, t.client); g.tasks.push(t); g.taskBal += taskBalance(t); stamp(g, t.date); });
+  DEBTS.forEach(d => { const g = get(d.cliente_id, d.name); g.debts.push(d); g.debtBal += num(d.amount); stamp(g, d.created_at ? localDateOf(d.created_at) : ''); });
+  const list = [...m.values()];
+  list.forEach(g => { g.amount = Math.round((g.taskBal + g.debtBal) * 100) / 100; g.tasks.sort((a, b) => byDateTime(b, a)); });
+  DEBTORS_CACHE = { t: TASKS, d: DEBTS, c: CLIENTS, n: DEBTS.length, list };
+  return list;
+}
+function debtorByKey(key){ return debtorList().find(g => g.key === key) || null; }
+function debtorPhone(g){ return g.client ? g.client.telefono : ''; }
+function debtorMatches(g, qRaw){
+  return textMatches(`${g.name} ${g.debts.map(d => d.note || '').join(' ')}`, qRaw) || phoneMatches(debtorPhone(g), qRaw);
+}
+function debtorContact(g){
+  if (!FEATURES.clientes || g.key === NO_CLIENT_KEY) return '';
+  const attrs = g.client ? `data-client="${esc(g.client.id)}"` : !g.tasks.length && g.debts.length === 1 ? `data-debt="${esc(g.debts[0].id)}"` : `data-debtor="${esc(g.key)}"`;
+  return `<div class="cell-contact">${contactHTML(debtorPhone(g), attrs)}</div>`;
+}
+function plural(n, one, many){ return `${n} ${n === 1 ? one : many}`; }
+function renderDebtStats(){
+  const list = debtorList();
+  const jobs = list.reduce((a, g) => a + g.taskBal, 0), manual = list.reduce((a, g) => a + g.debtBal, 0);
+  $('statDebtors').textContent = list.filter(g => g.amount > 0).length;
+  $('statDebtTotal').textContent = formatMoney(jobs + manual);
+  $('statTaskDebt').textContent = formatMoney(jobs);
+  $('statManualDebt').textContent = formatMoney(manual);
+}
+function debtButtons(d){
+  return `<button class="btn btn-sm btn-secondary" data-action="edit-debtor" data-id="${esc(d.id)}">${icon('edit')}Editar</button>
+      <button class="btn btn-sm btn-danger-outline" data-action="delete-debtor" data-id="${esc(d.id)}">${icon('trash')}Borrar</button>`;
+}
+function debtorOriginHTML(g){
+  const out = [];
+  if (g.tasks.length === 1) out.push(`${icon('calendar')} ${esc(workLabel(g.tasks[0]))}<div class="hint">Trabajo del ${fmtDate(g.tasks[0].date)}</div>`);
+  else if (g.tasks.length) { const ds = g.tasks.map(t => t.date).sort(); out.push(`${icon('calendar')} ${g.tasks.length} trabajos · ${formatMoney(g.taskBal)}<div class="hint">Del ${fmtDate(ds[0])} al ${fmtDate(ds[ds.length - 1])}</div>`); }
+  if (g.debts.length === 1) out.push(`${icon('edit')} Añadida a mano${g.tasks.length ? ' · ' + formatMoney(g.debtBal) : ''}${g.debts[0].note ? `<div class="hint">${esc(g.debts[0].note)}</div>` : ''}`);
+  else if (g.debts.length) out.push(`${icon('edit')} ${g.debts.length} deudas añadidas a mano · ${formatMoney(g.debtBal)}`);
+  return out.map(x => `<div class="debt-src">${x}</div>`).join('');
+}
 function renderDebts(){
+  renderDebtStats();
+  if (openDebtorKey != null) renderDebtorDetail();
   const tbody = document.querySelector('#debtTable tbody');
   const fRaw = $('debtFilter').value.trim() || (currentPanel === 'debt' ? $('globalSearch').value.trim() : '');
-  const list = sortList('debts', DEBTS.filter(d => !fRaw || textMatches(`${d.name} ${d.note || ''}`, fRaw) || phoneMatches(clientPhoneOf(d), fRaw)));
-  if (!list.length) { tbody.innerHTML = `<tr><td colspan="4" class="empty" data-label="">${DEBTS.length ? 'Ningún deudor coincide.' : 'No hay deudores registrados.'}</td></tr>`; return; }
+  const all = debtorList();
+  const list = sortList('debts', all.filter(g => !fRaw || debtorMatches(g, fRaw)));
+  if (!list.length) { tbody.innerHTML = `<tr><td colspan="4" class="empty" data-label="">${all.length ? 'Ningún deudor coincide.' : 'Nadie te debe: no hay trabajos con saldo ni deudas añadidas.'}</td></tr>`; return; }
   const pg = pageOf('debts', list, `${fRaw}|${getSort('debts')}`);
-  tbody.innerHTML = pg.rows.map(d => `<tr>
-    <td data-label="Cliente"><b>${esc(d.name)}</b>${FEATURES.clientes ? `<div class="cell-contact">${contactHTML(clientPhoneOf(d), `data-debt="${esc(d.id)}"`)}</div>` : ''}</td>
-    <td data-label="Monto" class="num">${formatMoney(d.amount)}</td>
-    <td data-label="Nota">${esc(d.note || '')}</td>
+  tbody.innerHTML = pg.rows.map(g => `<tr>
+    <td data-label="Cliente"><div><b>${esc(g.name)}</b>${debtorContact(g)}</div></td>
+    <td data-label="Debe" class="num"><strong>${formatMoney(g.amount)}</strong></td>
+    <td data-label="Origen">${debtorOriginHTML(g)}</td>
     <td data-label="" class="actions-cell">
-      <button class="btn btn-sm btn-secondary" data-action="edit-debtor" data-id="${esc(d.id)}">${icon('edit')}Editar</button>
-      <button class="btn btn-sm btn-danger-outline" data-action="delete-debtor" data-id="${esc(d.id)}">${icon('trash')}Borrar</button>
+      ${!g.tasks.length && g.debts.length === 1 ? debtButtons(g.debts[0]) : `${g.tasks.length === 1 && !g.debts.length ? `<button class="btn btn-sm btn-success" data-action="pay-task" data-id="${esc(g.tasks[0].id)}">${icon('dollar')}Pago</button>` : ''}
+      <button class="btn btn-sm btn-secondary" data-action="debtor-open" data-key="${esc(g.key)}">${icon('eye')}Ver detalle</button>`}
     </td></tr>`).join('') + pagerHTML('debts', pg, 4);
+}
+function openDebtor(key){
+  const g = debtorByKey(key); if (!g) return;
+  openDebtorKey = key;
+  $('debtorDetailTitle').textContent = g.name;
+  renderDebtorDetail();
+  openDialog('modalDebtorDetail');
+}
+function renderDebtorDetail(){
+  const g = debtorByKey(openDebtorKey), box = $('debtorDetailBody');
+  if (!g) { box.innerHTML = '<div class="empty">Este cliente ya no tiene saldo pendiente.</div>'; return; }
+  $('debtorDetailTitle').textContent = g.name;
+  const same = !g.client && FEATURES.clientes ? CLIENTS.filter(c => debtorKey(null, c.nombre) === g.key) : [];
+  box.innerHTML = `
+    <div class="cli-head">
+      <div>${debtorContact(g)}</div>
+      ${g.client ? `<div class="cli-head-actions"><button class="btn btn-sm btn-secondary" data-action="client-history" data-id="${esc(g.client.id)}">${icon('clock')}Historial del cliente</button></div>` : ''}
+    </div>
+    ${same.length ? `<p class="hint">Estos registros no están vinculados, pero ya tienes un cliente con ese nombre: ${same.map(c => `<button type="button" class="btn btn-ghost btn-sm" data-action="client-history" data-id="${esc(c.id)}">«${esc(c.nombre)}»${c.telefono ? ' · ' + esc(c.telefono) : ''}</button>`).join(' ')} Ábrelo para vincularlos si es la misma persona.</p>` : ''}
+    <div class="cal-stats" style="margin:10px 0">
+      <span class="cal-stat">Debe en total<b>${formatMoney(g.amount)}</b></span>
+      <span class="cal-stat">Trabajos con saldo<b>${g.tasks.length}</b></span>
+      ${g.debts.length ? `<span class="cal-stat">Añadido a mano<b>${formatMoney(g.debtBal)}</b></span>` : ''}
+    </div>
+    ${g.tasks.length ? `<div class="label" style="margin:6px 0">Trabajos del calendario</div>
+    <div class="table-wrap"><table class="data rtable"><thead><tr><th>Fecha</th><th>Trabajo</th><th class="num">Valor</th><th class="num">Pagado</th><th class="num">Saldo</th><th></th></tr></thead><tbody>${g.tasks.map(t => `<tr>
+      <td data-label="Fecha" class="nowrap">${fmtDate(t.date)}</td>
+      <td data-label="Trabajo">${esc(workLabel(t))}${FEATURES.trabajos && t.estado ? `<div style="margin-top:3px">${jobPill(t)}</div>` : ''}</td>
+      <td data-label="Valor" class="num">${formatMoney(t.value)}</td>
+      <td data-label="Pagado" class="num">${formatMoney(t.paid)}</td>
+      <td data-label="Saldo" class="num"><b>${formatMoney(taskBalance(t))}</b></td>
+      <td data-label="" class="actions-cell"><button class="btn btn-sm btn-success" data-action="pay-task" data-id="${esc(t.id)}">${icon('dollar')}Pago</button>
+        <button class="btn btn-sm btn-secondary" data-action="client-open-task" data-date="${esc(t.date)}">${icon('calendar')}Ver en calendario</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${g.debts.length ? `<div class="label" style="margin:14px 0 6px">Deudas añadidas a mano</div>
+    <div class="table-wrap"><table class="data rtable"><thead><tr><th>Registrada</th><th class="num">Monto</th><th>Nota</th><th></th></tr></thead><tbody>${g.debts.map(d => `<tr>
+      <td data-label="Registrada" class="nowrap">${d.created_at ? fmtDate(localDateOf(d.created_at)) : '—'}</td>
+      <td data-label="Monto" class="num"><b>${formatMoney(d.amount)}</b></td>
+      <td data-label="Nota">${esc(d.note || '')}</td>
+      <td data-label="" class="actions-cell">${debtButtons(d)}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+}
+// En la tarjeta del trabajo: enlace a todo lo que debe ese cliente.
+function debtorLinkHTML(t){
+  if (!taskOwes(t)) return '';
+  const g = debtorByKey(debtorKey(t.cliente_id, t.client)); if (!g || g.key === NO_CLIENT_KEY) return '';
+  const more = g.tasks.length + g.debts.length > 1;
+  return `<button type="button" class="btn btn-ghost btn-sm" data-action="debtor-open" data-key="${esc(g.key)}">${icon('users')}${more ? `Debe en total ${formatMoney(g.amount)}` : 'Ver en deudores'}</button>`;
 }
 function saveLocalDebts(){ safeSet('app_debts', JSON.stringify(DEBTS)); }
 async function addDebtor(btn){
@@ -3690,9 +3821,7 @@ async function deleteDebtor(id){
   });
 }
 function renderPendingTasks(){
-  const list = sortList('pend', TASKS.filter(t => t.paid < t.value && t.estado !== 'cancelado'));
-  const total = list.reduce((a, t) => a + (t.value - Math.max(0, t.paid)), 0);
-  $('statTaskDebt').textContent = formatMoney(total);
+  const list = sortList('pend', TASKS.filter(taskOwes));
   const tbody = document.querySelector('#pendingTasksTable tbody');
   if (!list.length) { tbody.innerHTML = '<tr><td colspan="9" class="empty" data-label="">No hay trabajos con saldo pendiente.</td></tr>'; return; }
   const pg = pageOf('pend', list, `${list.length}|${getSort('pend')}`);
@@ -4067,7 +4196,7 @@ function openClientModal(id, opts = {}){
   const same = !c && opts.name ? CLIENTS.filter(x => norm(x.nombre) === norm(opts.name)) : [];
   $('c_hint').innerHTML = c ? 'El teléfono se actualiza en todos sus trabajos, deudas y ventas.' :
     same.length ? `Ya tienes registrado${same.length > 1 ? 's' : ''}: ${same.map(x => `<button type="button" class="btn btn-ghost btn-sm" data-action="client-use-existing" data-id="${esc(x.id)}">«${esc(x.nombre)}»${x.telefono ? ' · ' + esc(x.telefono) : ''} — usar este</button>`).join(' ')}` :
-    (CLIENT_LINK ? 'Se guardará el cliente y se vinculará a este registro.' : '');
+    (CLIENT_LINK ? (CLIENT_LINK.tasks ? `Se guardará el cliente y se vinculará a los ${plural(CLIENT_LINK.tasks.length + CLIENT_LINK.debts.length, 'registro', 'registros')} con saldo que llevan este nombre.` : 'Se guardará el cliente y se vinculará a este registro.') : '');
   openDialog('modalClient');
   setTimeout(() => $(c || opts.name ? 'c_phone' : 'c_name').focus(), 80);
 }
@@ -4075,6 +4204,9 @@ async function linkRecordToClient(clientId){
   if (!CLIENT_LINK) return;
   if (CLIENT_LINK.task != null) await q(db.from('tasks').update({ cliente_id: clientId }).eq('id', CLIENT_LINK.task));
   if (CLIENT_LINK.debt != null) await q(db.from('deudores').update({ cliente_id: clientId }).eq('id', CLIENT_LINK.debt));
+  for (const part of chunk(CLIENT_LINK.tasks || [], 200)) await q(db.from('tasks').update({ cliente_id: clientId }).in('id', part).is('cliente_id', null));
+  for (const part of chunk(CLIENT_LINK.debts || [], 200)) await q(db.from('deudores').update({ cliente_id: clientId }).in('id', part).is('cliente_id', null));
+  if (openDebtorKey != null) openDebtorKey = 'c:' + idKey(clientId);
 }
 async function saveClientModal(btn){
   const nombre = $('c_name').value.trim(), telefono = cleanPhone($('c_phone').value), identificacion = $('c_ident').value.trim(), nota = $('c_note').value.trim();
@@ -4121,6 +4253,10 @@ function clientAddPhone(el){
     const d = DEBTS.find(x => sameId(x.id, el.dataset.debt)); if (!d) return;
     if (d.cliente_id != null && clientById(d.cliente_id)) return openClientModal(d.cliente_id);
     return openClientModal(null, { name: d.name, link: { debt: d.id } });
+  }
+  if (el.dataset.debtor) {
+    const g = debtorByKey(el.dataset.debtor); if (!g || g.client) return;
+    return openClientModal(null, { name: g.name, link: { tasks: g.tasks.map(t => t.id), debts: g.debts.map(d => d.id) } });
   }
 }
 
@@ -4201,7 +4337,7 @@ async function linkLooseRecords(btn){
 }
 function scheduleForClient(id){
   const c = clientById(id); if (!c) return;
-  closeDialog('modalClientHist');
+  closeDialog('modalClientHist'); closeDialog('modalDebtorDetail');
   showPanel('calendar');
   $('taskClient').value = c.nombre; $('taskPhone').value = c.telefono; CLI_SEL.add = c.id; renderClientBadge('add');
   $('addTaskCard').scrollIntoView({ behavior: 'smooth' });
@@ -4390,8 +4526,8 @@ const SORT_DEFS = {
     ['added_desc', 'Añadidos recientemente', () => byId(-1)]
   ] },
   debts: { def: 'oldest', opts: [
-    ['oldest', 'Deudas más antiguas (predeterminado)', () => byId()],
-    ['recent', 'Deudas más recientes', () => byId(-1)],
+    ['oldest', 'Deudas más antiguas (predeterminado)', () => chain(by(g => g.first || null, 1, 'str'), byId())],
+    ['recent', 'Deudas más recientes', () => chain(by(g => g.last || null, -1, 'str'), byId(-1))],
     ['amount_desc', 'Mayor deuda', () => chain(by(d => num(d.amount), -1), byId())],
     ['amount_asc', 'Menor deuda', () => chain(by(d => num(d.amount)), byId())],
     ['name_az', 'Nombre del cliente', () => chain(by(d => d.name, 1, 'text'), byId())],
@@ -4529,12 +4665,12 @@ function onSearch(){
   const tasks = TASKS.filter(t => norm(t.client).includes(qv) || norm(t.title).includes(qv) || norm(t.note).includes(qv) || t.techs.some(n => norm(n).includes(qv)) || phoneMatches(clientPhoneOf(t), qRaw))
     .sort((a, b) => byDateTime(b, a)).slice(0, 8);
   const prods = PRODUCTS.filter(p => norm(p.code).includes(qv) || norm(p.name).includes(qv)).slice(0, 6);
-  const debts = DEBTS.filter(d => norm(d.name).includes(qv) || norm(d.note).includes(qv) || phoneMatches(clientPhoneOf(d), qRaw)).slice(0, 5);
+  const debts = debtorList().filter(g => g.key !== NO_CLIENT_KEY && debtorMatches(g, qRaw)).sort((a, b) => b.amount - a.amount).slice(0, 5);
   let html = '';
   if (clients.length) html += '<div class="sr-group">Clientes</div>' + clients.map(c => `<button class="sr-item" data-action="sr-client" data-id="${esc(c.id)}">${icon('user')}<span>${esc(c.nombre)}<small>${c.telefono ? esc(c.telefono) : 'Sin teléfono'}${c.identificacion ? ' · ' + esc(c.identificacion) : ''}</small></span></button>`).join('');
   if (tasks.length) html += '<div class="sr-group">Trabajos</div>' + tasks.map(t => `<button class="sr-item" data-action="sr-task" data-date="${esc(t.date)}">${icon('calendar')}<span>${esc(taskSummary(t))}<small>${fmtDate(t.date)} · ${STATUS_LABEL[payStatus(t)]} · ${formatMoney(t.value)}</small></span></button>`).join('');
   if (prods.length) html += '<div class="sr-group">Inventario</div>' + prods.map(p => `<button class="sr-item" data-action="sr-product" data-code="${esc(p.code)}">${icon('box')}<span>${esc(p.name)}<small>${esc(p.code)} · Stock ${fmtQty(p.qty)} · ${formatMoney(p.price)}</small></span></button>`).join('');
-  if (debts.length) html += '<div class="sr-group">Deudores</div>' + debts.map(d => `<button class="sr-item" data-action="sr-debtor" data-name="${esc(d.name)}">${icon('users')}<span>${esc(d.name)}<small>${formatMoney(d.amount)}${d.note ? ' · ' + esc(d.note) : ''}</small></span></button>`).join('');
+  if (debts.length) html += '<div class="sr-group">Deudores</div>' + debts.map(d => `<button class="sr-item" data-action="sr-debtor" data-key="${esc(d.key)}">${icon('users')}<span>${esc(d.name)}<small>Debe ${formatMoney(d.amount)}${d.tasks.length ? ' · ' + plural(d.tasks.length, 'trabajo', 'trabajos') : ''}${d.debts.length ? ' · ' + plural(d.debts.length, 'deuda añadida', 'deudas añadidas') : ''}</small></span></button>`).join('');
   box.innerHTML = html || '<div class="empty">Sin resultados</div>';
   box.hidden = false;
 }
@@ -4687,7 +4823,7 @@ const ACTIONS = {
   'client-use-existing': el => useExistingClient(el.dataset.id),
   'client-link-loose': el => linkLooseRecords(el),
   'client-schedule': el => scheduleForClient(el.dataset.id),
-  'client-open-task': el => { closeDialog('modalClientHist'); showPanel('calendar'); const d = el.dataset.date; calDate = firstOfMonth(parseISO(d)); selectDayFromString(d); },
+  'client-open-task': el => { closeDialog('modalClientHist'); closeDialog('modalDebtorDetail'); showPanel('calendar'); const d = el.dataset.date; calDate = firstOfMonth(parseISO(d)); selectDayFromString(d); },
   'cli-pick': el => pickClient(el.dataset.kind, el.dataset.id),
   'cli-unlink': el => { resetClientPicker(el.dataset.kind); $(PICKERS[el.dataset.kind].name).focus(); },
   'sort-reset': el => setSort(el.dataset.sort, SORT_DEFS[el.dataset.sort].def),
@@ -4699,7 +4835,8 @@ const ACTIONS = {
   'ask-cancel': () => askAnswer(false),
   'sr-task': el => { closeSearch(); showPanel('calendar'); const d = el.dataset.date; calDate = firstOfMonth(parseISO(d)); selectDayFromString(d); },
   'sr-product': el => { closeSearch(); showPanel('inv'); $('invFilter').value = el.dataset.code; renderInventory(); },
-  'sr-debtor': el => { closeSearch(); showPanel('debt'); $('debtFilter').value = el.dataset.name; renderDebts(); }
+  'sr-debtor': el => { closeSearch(); showPanel('debt'); openDebtor(el.dataset.key); },
+  'debtor-open': el => openDebtor(el.dataset.key)
 };
 document.addEventListener('click', e => {
   const closer = e.target.closest('[data-close]');
@@ -4794,7 +4931,7 @@ function bindUI(){
    El Service Worker (sw.js) solo guarda los archivos públicos de la app.
    Nunca guarda el inicio de sesión ni las respuestas de Supabase.
    ===================================================================== */
-const APP_VERSION = '2026.12.24-pwa1';   // igual que VERSION en sw.js
+const APP_VERSION = '2026.12.27-1';   // igual que VERSION en sw.js
 let CASH_UNSAVED = false;
 let PWA_REG = null, PWA_PROMPT = null, PWA_RELOADING = false, PWA_UPDATING = false, PWA_LEAVING = false;
 // Acciones que no guardan nada (navegar, abrir ventanas, ordenar…): se permiten sin conexión.
@@ -4802,7 +4939,7 @@ const OFFLINE_OK = new Set(['nav', 'toggle-nav', 'toggle-theme', 'prev-month', '
   'add-task-for-day', 'quick-type', 'cal-filter', 'serv-filter', 'edit-add-tech', 'edit-remove-tech', 'toggle-tech', 'unselect-tech',
   'comp-add-serv', 'comp-add-prod', 'comp-remove', 'comp-use-total', 'comp-sold-toggle', 'cart-remove', 'clear-cart', 'cancel-correction',
   'repo-range', 'ask-ok', 'ask-cancel', 'ask-alt', 'sr-task', 'sr-product', 'sr-debtor', 'sr-client', 'client-history', 'client-open-task',
-  'client-schedule', 'cli-pick', 'cli-unlink', 'sort-reset', 'th-sort', 'page-more', 'page-all', 'logout',
+  'client-schedule', 'debtor-open', 'cli-pick', 'cli-unlink', 'sort-reset', 'th-sort', 'page-more', 'page-all', 'logout',
   'pwa-install', 'pwa-check-update', 'pwa-apply-update', 'pwa-later', 'pwa-ios-dismiss', 'reset-logo', 'pick-logo',
   'edit-task', 'pay-task', 'edit-product', 'edit-service', 'edit-debtor', 'client-edit', 'cash-open', 'cart-add',
   'export-inventory', 'export-tasks']);
