@@ -1060,8 +1060,8 @@ tr.is-current td{background:var(--accent-soft)}
           </div>
           <div class="kpis">
             <div class="kpi"><div class="k-label">Deudores</div><div class="k-value" id="statDebtors">0</div></div>
-            <div class="kpi red"><div class="k-label">Total adeudado</div><div class="k-value" id="statDebtTotal">$0.00</div></div>
-            <div class="kpi yellow"><div class="k-label">Saldo de trabajos del calendario</div><div class="k-value" id="statTaskDebt">$0.00</div></div>
+            <div class="kpi red"><div class="k-label">Total adeudado (sin cobrar)</div><div class="k-value" id="statDebtTotal">$0.00</div></div>
+            <div class="kpi blue"><div class="k-label">Total de trabajos del calendario</div><div class="k-value" id="statTaskTotal">$0.00</div><div class="hint" id="statTaskSplit"></div></div>
             <div class="kpi"><div class="k-label">Deudas añadidas a mano</div><div class="k-value" id="statManualDebt">$0.00</div></div>
           </div>
           <div class="card">
@@ -3689,7 +3689,11 @@ function renderDebtStats(){
   const jobs = list.reduce((a, g) => a + g.taskBal, 0), manual = list.reduce((a, g) => a + g.debtBal, 0);
   $('statDebtors').textContent = list.filter(g => g.amount > 0).length;
   $('statDebtTotal').textContent = formatMoney(jobs + manual);
-  $('statTaskDebt').textContent = formatMoney(jobs);
+  // Valor de todos los trabajos no cancelados, con la misma regla que el resumen de cada mes del calendario.
+  let total = 0, paid = 0;
+  TASKS.forEach(t => { if (t.estado === 'cancelado') return; total += t.value; paid += Math.min(t.paid, t.value); });
+  $('statTaskTotal').textContent = formatMoney(total);
+  $('statTaskSplit').innerHTML = `Cobrado: <b>${formatMoney(paid)}</b><br>Sin cobrar: <b>${formatMoney(total - paid)}</b>`;
   $('statManualDebt').textContent = formatMoney(manual);
 }
 function debtButtons(d){
@@ -4931,7 +4935,7 @@ function bindUI(){
    El Service Worker (sw.js) solo guarda los archivos públicos de la app.
    Nunca guarda el inicio de sesión ni las respuestas de Supabase.
    ===================================================================== */
-const APP_VERSION = '2026.12.27-1';   // igual que VERSION en sw.js
+const APP_VERSION = '2026.12.27-2';   // igual que VERSION en sw.js
 let CASH_UNSAVED = false;
 let PWA_REG = null, PWA_PROMPT = null, PWA_RELOADING = false, PWA_UPDATING = false, PWA_LEAVING = false;
 // Acciones que no guardan nada (navegar, abrir ventanas, ordenar…): se permiten sin conexión.
