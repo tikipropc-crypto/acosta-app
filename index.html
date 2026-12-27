@@ -349,6 +349,16 @@ table.data tr.is-void td.actions-cell,table.data tr.is-void td.status-cell{text-
 
 /* ---------- modales ---------- */
 #invoiceCard{scroll-margin-top:130px}
+.ord-list{display:flex;flex-direction:column;margin-top:6px}
+.ord-row{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:4px 10px;align-items:center;padding:6px 0;border-top:1px solid var(--border)}
+.ord-row:first-child{border-top:0}
+.ord-row small{display:block;color:var(--muted);font-size:12.5px}
+.ord-row .check span{min-width:0;overflow-wrap:anywhere}
+.ord-acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.ord-sum{cursor:pointer;min-height:32px}
+.ord-sum .pill{margin-left:10px}
+.ord-send{display:flex;gap:8px;flex-wrap:wrap}
+.ord-pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:14px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px;margin:8px 0 0;max-height:320px;overflow:auto}
 .inv-line{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-top:8px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .inv-line-top{display:flex;justify-content:space-between;gap:10px;width:100%;align-items:flex-start}
 .inv-line-top .pill{flex:none}
@@ -705,6 +715,7 @@ tr.is-current td{background:var(--accent-soft)}
       <button class="nav-item" data-action="nav" data-panel="serv"><svg class="icon"><use href="#i-tool"/></svg>Servicios y precios</button>
       <button class="nav-item" data-action="nav" data-panel="sales"><svg class="icon"><use href="#i-cart"/></svg>Ventas</button>
       <button class="nav-item" data-action="nav" data-panel="repo"><svg class="icon"><use href="#i-clipboard"/></svg>Productos por comprar</button>
+      <button class="nav-item" data-action="nav" data-panel="order"><svg class="icon"><use href="#i-chat"/></svg>Enviar pedido</button>
       <button class="nav-item" data-action="nav" data-panel="debt"><svg class="icon"><use href="#i-users"/></svg>Deudores</button>
       <button class="nav-item" data-action="nav" data-panel="cash"><svg class="icon"><use href="#i-cash"/></svg>Cuadre de caja</button>
       <button class="nav-item" data-action="nav" data-panel="report"><svg class="icon"><use href="#i-chart"/></svg>Reporte de técnicos</button>
@@ -1062,6 +1073,49 @@ tr.is-current td{background:var(--accent-soft)}
         </section>
 
         <!-- ================= DEUDORES ================= -->
+        <section id="panel-order" class="panel" aria-labelledby="h-order">
+          <div class="page-head">
+            <div><h2 id="h-order">Enviar pedido</h2><p>Manda por WhatsApp la lista de lo que hay que comprar.</p></div>
+          </div>
+          <div class="card" id="orderMissing" hidden><p class="hint" style="margin:0">Disponible después de actualizar la base de datos (actualizacion_v4_pedido.sql).</p></div>
+          <div id="orderBody">
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-phone"/></svg>¿A qué número?</h3></div>
+              <div class="field"><label for="orderPhone">Número de WhatsApp</label><input id="orderPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="Ej. 0991234567"></div>
+              <p class="hint" id="orderPhoneHint" style="margin:6px 0 0"></p>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-plus"/></svg>¿Falta algo más?</h3></div>
+              <p class="hint" style="margin:-6px 0 10px">Escribe lo que haga falta, aunque no esté en tu inventario.</p>
+              <div class="form-row">
+                <div class="field" style="flex:3 1 200px"><label for="orderNewName">Producto</label><input id="orderNewName" type="text" maxlength="180" autocomplete="off" placeholder="Ej. cinta aislante"></div>
+                <div class="field" style="flex:0 1 110px"><label for="orderNewQty">Cantidad</label><input id="orderNewQty" type="number" min="0" step="any" inputmode="decimal"></div>
+                <button class="btn" id="orderAddBtn" data-action="order-add"><svg class="icon"><use href="#i-plus"/></svg>Añadir</button>
+              </div>
+              <div class="prod-results" id="orderPick"></div>
+              <div class="ord-list" id="orderExtra"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-clipboard"/></svg>Vendido por reponer</h3></div>
+              <p class="hint" style="margin:-6px 0 10px">Sale solo de «Productos por comprar».</p>
+              <div class="ord-list" id="orderBuy"></div>
+            </div>
+            <details class="card" id="orderOutBox">
+              <summary class="ord-sum"><b>Agotados en el inventario</b><span class="pill" id="orderOutCount"></span></summary>
+              <p class="hint" style="margin:8px 0 10px">Tienen 0 unidades. Marca los que quieras pedir.</p>
+              <button class="btn btn-sm btn-secondary" id="orderOutAll" data-action="order-toggle-all">Marcar todos</button>
+              <div class="ord-list" id="orderOut"></div>
+            </details>
+            <div class="card">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-chat"/></svg>Enviar</h3></div>
+              <p style="margin:0 0 10px"><b id="orderCount"></b></p>
+              <div class="form-row"><div id="orderSend" class="ord-send"></div><button class="btn btn-secondary" id="orderCopyBtn" data-action="order-copy" hidden>Copiar mensaje</button></div>
+              <p class="hint" style="margin:8px 0 0">Se abre WhatsApp con el mensaje escrito: solo pulsa enviar. Esto no cambia tu inventario.</p>
+              <details id="orderPreviewBox" style="margin-top:10px" hidden><summary class="hint" style="cursor:pointer">Ver el mensaje</summary><pre id="orderPreview" class="ord-pre"></pre></details>
+            </div>
+          </div>
+        </section>
+
         <section id="panel-debt" class="panel" aria-labelledby="h-debt">
           <div class="page-head">
             <div><h2 id="h-debt">Deudores</h2><p>Todos los clientes que te deben: los trabajos del calendario con saldo y las deudas que añades a mano, juntos.</p></div>
@@ -1538,8 +1592,8 @@ let APP_STARTED = false;
 let CURRENT_USER = null;
 let RT_CHANNEL = null;
 let lastFullRefresh = Date.now();
-const FEATURES = { taskExtra: true, ventas: true, deudores: true, caja: true, trabajos: false, prodExtra: false, clientes: false };
-const loaded = { sales: false, repo: false };
+const FEATURES = { taskExtra: true, ventas: true, deudores: true, caja: true, trabajos: false, prodExtra: false, clientes: false, pedido: false };
+const loaded = { sales: false, repo: false, orderData: false };
 
 /* ---------- utilidades ---------- */
 function safeGet(k){ try { return localStorage.getItem(k); } catch { return null; } }
@@ -1813,7 +1867,8 @@ async function detectSchema(){
     ['servicios', () => db.from('servicios').select('id').limit(1)],
     ['prodExtra', () => db.from('productos').select('marca,modelo,capacidad_btu,unidad').limit(1)],
     ['clientes', () => db.from('clientes').select('id').limit(1)],
-    ['clientesCols', () => db.from('tasks').select('cliente_id').limit(1)]
+    ['clientesCols', () => db.from('tasks').select('cliente_id').limit(1)],
+    ['pedido', () => db.from('pedido_extras').select('id').limit(1)]
   ];
   const results = await Promise.all(checks.map(([, fn]) => fn().then(r => r, e => ({ error: e }))));
   results.forEach((r, i) => {
@@ -1834,6 +1889,7 @@ async function detectSchema(){
   if (!FEATURES.deudores) missing.push('deudores en la nube (se usan los del navegador)');
   if (!FEATURES.caja) missing.push('cuadre de caja en la nube (se usa el navegador)');
   if (FEATURES.deudores && !FEATURES.clientes) missing.push('clientes con teléfono (ejecuta actualizacion_v3_clientes.sql)');
+  if (FEATURES.clientes && !FEATURES.pedido) missing.push('enviar pedido por WhatsApp (ejecuta actualizacion_v4_pedido.sql)');
   $('schemaBanner').hidden = missing.length === 0;
   $('schemaBannerText').textContent = missing.length ? `Pendiente: ${missing.join('; ')}.` : '';
 }
@@ -1850,6 +1906,7 @@ function showPanel(p){
   if (!APP_STARTED) return;
   if (p === 'sales' && !loaded.sales) { loaded.sales = true; renderSaleSearch(); renderCart(); loadSales().catch(err => handleError(err, 'Ventas')); }
   if (p === 'repo' && !loaded.repo) { loaded.repo = true; loadRepo().catch(err => handleError(err, 'Productos por comprar')); loadRepoHistory().catch(err => handleError(err, 'Historial')); }
+  if (p === 'order') loadOrder().catch(err => handleError(err, 'Enviar pedido'));
   if (p === 'cash') loadCash().catch(err => handleError(err, 'Cuadre de caja'));
   if (p === 'report') loadTechReportSelector();
   if (p === 'debt') { renderPendingTasks(); renderDebts(); }
@@ -3157,6 +3214,7 @@ async function cargarInventario(){
   PRODUCTS = data.map(p => ({ ...p, code: p.code ?? '', name: p.name ?? '', qty: num(p.qty), price: num(p.price), marca: p.marca || '', modelo: p.modelo || '', capacidad_btu: p.capacidad_btu == null ? null : Number(p.capacidad_btu), unidad: p.unidad || '' }));
   renderInventory();
   renderSummary();
+  if (loaded.orderData) renderOrder();
   if (loaded.sales) { renderSaleSearch(); renderCart(); if (SALE_INVOICE && !(document.activeElement && document.activeElement.dataset.invSearch)) renderInvoice(); }
 }
 function stockLevel(qn){ return qn <= 0 ? 'out' : qn <= 5 ? 'low' : 'ok'; }
@@ -3915,6 +3973,181 @@ function renderRepoHistory(){
 }
 
 /* =====================================================================
+   ENVIAR PEDIDO (lista de compra por WhatsApp)
+   Junta lo pendiente de comprar, los productos agotados que se marquen y lo que se añada a mano,
+   y abre WhatsApp con el mensaje escrito. No cambia el inventario ni marca nada como comprado.
+   ===================================================================== */
+let ORDER_REPO = [], ORDER_EXTRAS = [], ORDER_PHONE = '', ORDER_SEQ = 0, ORDER_DIRTY = false;
+let ORDER_SEL = safeJSON(safeGet('acosta_pedido_sel'), null) || {};   // cambios hechos a mano: marcado y cantidad
+const ORDER_MAX_URL = 3500;   // un enlace más largo puede fallar al abrir WhatsApp: se envía por partes
+async function loadOrder(){
+  const ready = FEATURES.pedido && FEATURES.ventas;
+  $('orderBody').hidden = !ready; $('orderMissing').hidden = ready;
+  if (!ready) return;
+  const seq = ++ORDER_SEQ;
+  const [repo, extras, aj] = await Promise.all([
+    q(db.rpc('reposicion_resumen', { p_desde: null, p_hasta: null })),
+    fetchAll('pedido_extras', 'id', b => b.eq('estado', 'pendiente')),
+    q(db.from('ajustes').select('clave,valor').eq('clave', 'telefono_pedidos'))
+  ]);
+  if (seq !== ORDER_SEQ) return;
+  ORDER_REPO = repo || []; ORDER_EXTRAS = extras; loaded.orderData = true;
+  ORDER_PHONE = (aj[0] && aj[0].valor) || '';
+  if (document.activeElement !== $('orderPhone')) $('orderPhone').value = ORDER_PHONE;
+  // se olvidan los cambios de lo que ya no está en la lista
+  const alive = new Map(orderRows().map(r => [r.key, r.base]));
+  Object.keys(ORDER_SEL).forEach(k => { if (!alive.has(k) || alive.get(k) !== ORDER_SEL[k].base) delete ORDER_SEL[k]; });
+  saveOrderSel(); renderOrder();
+}
+function saveOrderSel(){ safeSet('acosta_pedido_sel', JSON.stringify(ORDER_SEL)); }
+// Filas del pedido. «base» cambia cuando cambia lo pendiente: así un ajuste antiguo no tapa ventas nuevas.
+function orderRows(){
+  const mk = (key, group, id, name, code, qty, on, base) => {
+    const s = ORDER_SEL[key] && ORDER_SEL[key].base === base ? ORDER_SEL[key] : {};
+    return { key, group, id, name, code, base, on: s.on ?? on, qty: s.qty ?? qty };
+  };
+  const known = new Set(ORDER_REPO.map(r => idKey(r.producto_id)));   // vendidos por reponer o ya comprados y en camino
+  return [
+    ...ORDER_REPO.filter(r => num(r.pendiente_comprar) > 0).map(r => mk('b' + r.producto_id, 'buy', r.producto_id, r.nombre, r.codigo, num(r.pendiente_comprar), true, 'b' + num(r.pendiente_comprar))),
+    ...PRODUCTS.filter(p => p.qty <= 0 && !known.has(idKey(p.id))).sort((a, b) => a.name.localeCompare(b.name, 'es')).map(p => mk('o' + p.id, 'out', p.id, p.name, p.code, null, false, 'o')),
+    ...ORDER_EXTRAS.map(e => mk('x' + e.id, 'extra', e.id, e.nombre, '', e.cantidad == null ? null : num(e.cantidad), true, 'x' + (e.cantidad ?? '')))
+  ];
+}
+function orderSelect(key, change){
+  const r = orderRows().find(x => x.key === key); if (!r) return;
+  ORDER_SEL[key] = { ...(ORDER_SEL[key] && ORDER_SEL[key].base === r.base ? ORDER_SEL[key] : {}), ...change, base: r.base };
+  saveOrderSel();
+}
+function orderParts(){
+  const rows = orderRows().filter(r => r.on); if (!rows.length) return [];
+  const lines = [];
+  [['buy', '*Por reponer*'], ['out', '*Agotados*'], ['extra', '*También hace falta*']].forEach(([g, title]) => {
+    const list = rows.filter(r => r.group === g);
+    list.forEach((r, i) => lines.push({ title, first: i === 0, text: `• ${r.qty > 0 ? fmtQty(r.qty) + ' × ' : ''}${r.name}${r.code ? ` (cód. ${r.code})` : ''}` }));
+  });
+  const parts = []; let body = '';
+  lines.forEach(l => {
+    const add = (l.first ? `\n\n${l.title}` : '') + '\n' + l.text;
+    if (body && encodeURIComponent(body + add).length > ORDER_MAX_URL) { parts.push(body); body = `\n\n${l.title}\n${l.text}`; }
+    else body += add;
+  });
+  parts.push(body);
+  return parts.map((b, i) => `*ACOSTA · Pedido de compra*${parts.length > 1 ? ` (${i + 1} de ${parts.length})` : ''}\n${fmtDate(todayISO())}${b}`);
+}
+function orderRowHTML(r){
+  return `<div class="ord-row">
+    <label class="check"><input type="checkbox" data-ord-on="${esc(r.key)}"${r.on ? ' checked' : ''}><span><b>${esc(r.name)}</b>${r.code ? `<small>Código ${esc(r.code)}</small>` : ''}</span></label>
+    <input type="number" min="0" step="any" inputmode="decimal" placeholder="Cant." data-ord-qty="${esc(r.key)}" value="${r.qty > 0 ? r.qty : ''}" aria-label="Cantidad de ${esc(r.name)}">
+    ${r.group === 'extra' ? `<div class="ord-acts"><button class="btn btn-sm btn-secondary" data-action="order-extra" data-to="comprado" data-id="${esc(r.id)}">${icon('check')}Ya comprado</button><button class="btn btn-sm btn-ghost" data-action="order-extra" data-to="quitado" data-id="${esc(r.id)}">${icon('x')}Quitar</button></div>` : ''}
+  </div>`;
+}
+function renderOrder(){
+  if (!loaded.orderData) return;
+  // si se está escribiendo una cantidad, se redibuja al terminar
+  if (document.activeElement && document.activeElement.dataset.ordQty) { ORDER_DIRTY = true; return; }
+  ORDER_DIRTY = false;
+  const rows = orderRows(), of = g => rows.filter(r => r.group === g);
+  const fill = (id, list, empty) => { $(id).innerHTML = list.length ? list.map(orderRowHTML).join('') : `<p class="hint" style="margin:0">${empty}</p>`; };
+  fill('orderBuy', of('buy'), 'No hay ventas pendientes de reponer.');
+  fill('orderOut', of('out'), 'No hay productos agotados.');
+  fill('orderExtra', of('extra'), 'Todavía no has añadido nada a mano.');
+  $('orderOutAll').hidden = !of('out').length;
+  renderOrderSend();
+}
+function renderOrderSend(){
+  const rows = orderRows(), on = rows.filter(r => r.on), out = rows.filter(r => r.group === 'out'), outOn = out.filter(r => r.on).length;
+  $('orderOutCount').textContent = `${outOn} de ${out.length} marcados`;
+  $('orderOutAll').textContent = out.length && outOn === out.length ? 'Desmarcar todos' : 'Marcar todos';
+  const parts = orderParts(), wa = waHref($('orderPhone').value), typed = cleanPhone($('orderPhone').value);
+  $('orderPhoneHint').textContent = wa ? `Se enviará a +${phoneIntl(typed)}` : typed ? 'Número incompleto. Ejemplo: 0991234567' : 'Escribe el número de WhatsApp de quien hace las compras.';
+  $('orderCount').textContent = on.length ? `${plural(on.length, 'producto', 'productos')} en el pedido` : 'Marca o añade al menos un producto.';
+  $('orderPreview').textContent = parts.join('\n\n— — —\n\n');
+  $('orderPreviewBox').hidden = !parts.length; $('orderCopyBtn').hidden = !parts.length;
+  const box = $('orderSend'), ready = wa && parts.length, sig = ready ? parts.length : 0;
+  // solo se cambian los enlaces, sin rehacer los botones, para no perder el toque al salir de un campo
+  if (Number(box.dataset.n) !== sig || !box.children.length) {
+    box.dataset.n = sig;
+    box.innerHTML = !sig ? `<button class="btn btn-success" disabled>${icon('chat')}Enviar por WhatsApp</button>`
+      : parts.map((_, i) => `<a class="btn btn-success" target="_blank" rel="noopener noreferrer">${icon('chat')}${sig > 1 ? `Enviar parte ${i + 1} de ${sig}` : 'Enviar por WhatsApp'}</a>`).join('');
+  }
+  if (sig) [...box.children].forEach((a, i) => { a.href = `${wa}?text=${encodeURIComponent(parts[i])}`; });
+}
+async function saveOrderPhone(){
+  const v = cleanPhone($('orderPhone').value);
+  if (v === ORDER_PHONE || (v && (!phoneValid(v) || !phoneIntl(v)))) return;
+  if (!isOnline()) { offlineBlocked(); return; }
+  await q(db.from('ajustes').upsert({ clave: 'telefono_pedidos', valor: v || null }, { onConflict: 'clave' }));
+  ORDER_PHONE = v; toast(v ? 'Número guardado' : 'Número borrado', 'success');
+}
+async function addOrderExtra(nombre, cantidad){
+  if (ORDER_EXTRAS.some(e => norm(e.nombre) === norm(nombre))) { toast('Ya está en la lista. Cambia ahí la cantidad.', 'warn'); return; }
+  await q(db.from('pedido_extras').insert([{ nombre, cantidad }]));
+  $('orderNewName').value = ''; $('orderNewQty').value = ''; renderOrderPick();
+  await loadOrder(); toast('Añadido al pedido', 'success');
+}
+function orderNewQty(){
+  const raw = $('orderNewQty').value.trim(), n = Number(raw);
+  if (raw && !(n > 0)) { toast('La cantidad debe ser mayor que 0', 'warn'); return undefined; }
+  return raw ? n : null;
+}
+async function submitOrderExtra(btn){
+  const nombre = $('orderNewName').value.trim().replace(/\s+/g, ' ');
+  if (!nombre) { toast('Escribe qué hace falta', 'warn'); $('orderNewName').focus(); return; }
+  const n = orderNewQty(); if (n === undefined) return;
+  await withBusy(btn, () => addOrderExtra(nombre, n));
+}
+function renderOrderPick(){
+  const f = $('orderNewName').value.trim();
+  const list = f.length < 2 ? [] : PRODUCTS.filter(p => textMatches(`${p.code} ${p.name}`, f)).slice(0, 8);
+  $('orderPick').innerHTML = list.map(p => `<button class="prod-opt" data-action="order-pick" data-id="${esc(p.id)}"><span><b>${esc(p.name)}</b><small>${esc(p.code)}</small></span><span class="stock ${stockLevel(p.qty)}">${fmtQty(p.qty)} en inventario</span></button>`).join('');
+}
+// Un producto del inventario que ya sale en la lista se marca ahí, para no pedirlo dos veces.
+async function pickOrderProduct(btn){
+  const p = prodById(btn.dataset.id); if (!p) return;
+  const n = orderNewQty(); if (n === undefined) return;
+  const r = orderRows().find(x => x.group !== 'extra' && sameId(x.id, p.id));
+  if (r) {
+    orderSelect(r.key, n ? { on: true, qty: n } : { on: true });
+    $('orderNewName').value = ''; $('orderNewQty').value = ''; renderOrderPick(); renderOrder();
+    if (r.group === 'out') $('orderOutBox').open = true;
+    toast(`«${p.name}» ya estaba en la lista: quedó marcado`, 'success'); return;
+  }
+  await withBusy(btn, () => addOrderExtra(`${p.name}${p.code ? ` (cód. ${p.code})` : ''}`.slice(0, 200), n));
+}
+async function changeOrderQty(inp){
+  const r = orderRows().find(x => x.key === inp.dataset.ordQty); if (!r) return;
+  const raw = inp.value.trim(), n = Number(raw);
+  if (raw && !(n > 0)) { inp.value = r.qty > 0 ? r.qty : ''; toast('La cantidad debe ser mayor que 0', 'warn'); return; }
+  if (r.group === 'extra') {
+    if (!isOnline()) { inp.value = r.qty > 0 ? r.qty : ''; offlineBlocked(); return; }
+    await q(db.from('pedido_extras').update({ cantidad: raw ? n : null }).eq('id', r.id));
+    await loadOrder(); return;
+  }
+  // vaciar la cantidad vuelve a la que calcula la app; escribirla marca el producto
+  orderSelect(r.key, raw ? { qty: n, on: true } : { qty: null });
+  const now = orderRows().find(x => x.key === r.key); inp.value = now.qty > 0 ? now.qty : '';
+  const chk = inp.closest('.ord-row').querySelector('[data-ord-on]'); if (chk) chk.checked = now.on;
+  renderOrderSend();
+}
+async function closeOrderExtra(el){
+  await withBusy(el, async () => {
+    await q(db.from('pedido_extras').update({ estado: el.dataset.to }).eq('id', el.dataset.id));
+    await loadOrder();
+    toast(el.dataset.to === 'comprado' ? 'Quitado del pedido. Cuando llegue, súmalo en Inventario.' : 'Quitado del pedido', 'success', 5000);
+  });
+}
+async function copyOrder(){
+  const text = orderParts().join('\n\n');
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    $('orderPreviewBox').open = true;
+    const s = getSelection(), g = document.createRange(); g.selectNodeContents($('orderPreview')); s.removeAllRanges(); s.addRange(g);
+    toast('No se pudo copiar solo. El mensaje quedó seleccionado: cópialo a mano.', 'warn', 6000); return;
+  }
+  toast('Mensaje copiado', 'success');
+}
+
+/* =====================================================================
    DEUDORES
    ===================================================================== */
 function localDebts(){ return safeJSON(safeGet('app_debts'), []).filter(d => d && d.name); }
@@ -4258,8 +4491,9 @@ async function exportFullBackup(btn){
     if (FEATURES.caja) tables.push('cuadre_caja');
     if (FEATURES.trabajos) tables.push('servicios', 'tarea_servicios', 'tarea_productos');
     if (FEATURES.clientes) tables.push('clientes');
+    if (FEATURES.pedido) tables.push('pedido_extras', 'ajustes');
     const out = { app: 'ACOSTA', version: 2, created_at: new Date().toISOString(), user: CURRENT_USER && CURRENT_USER.email, tables: {}, local: localLegacyData() };
-    for (const t of tables) out.tables[t] = await fetchAll(t, t === 'cuadre_caja' ? 'fecha' : 'id');
+    for (const t of tables) out.tables[t] = await fetchAll(t, { cuadre_caja: 'fecha', ajustes: 'clave' }[t] || 'id');
     downloadFile(`respaldo_acosta_${stamp()}.json`, JSON.stringify(out, null, 1), 'application/json');
     const counts = tables.map(t => `${t}: ${out.tables[t].length}`).join(' · ');
     toast(`Respaldo descargado (${counts})`, 'success', 7000);
@@ -4975,13 +5209,15 @@ function closeSearch(){ $('searchResults').hidden = true; }
 /* =====================================================================
    SINCRONIZACIÓN EN TIEMPO REAL
    ===================================================================== */
+const orderIfOpen = () => (currentPanel === 'order' ? loadOrder() : null);
 const RT_GROUPS = {
   tasks: () => cargarTareas(),
   servicios: () => loadServices(),
   techs: () => cargarTecnicos(),
   productos: () => Promise.all([cargarInventario(), loaded.repo ? loadRepo() : null]),
-  ventas: () => Promise.all([loaded.sales ? loadSales() : null, loaded.repo ? loadRepo() : null, currentPanel === 'cash' ? loadCash() : null]),
-  reposicion: () => Promise.all([loaded.repo ? loadRepo() : null, loaded.repo ? loadRepoHistory() : null]),
+  pedido: () => orderIfOpen(),
+  ventas: () => Promise.all([orderIfOpen(), loaded.sales ? loadSales() : null, loaded.repo ? loadRepo() : null, currentPanel === 'cash' ? loadCash() : null]),
+  reposicion: () => Promise.all([orderIfOpen(), loaded.repo ? loadRepo() : null, loaded.repo ? loadRepoHistory() : null]),
   deudores: () => loadDebts(),
   clientes: () => loadClients(),
   cuadre_caja: () => (currentPanel === 'cash' ? (!document.activeElement.closest('#panel-cash') ? loadCash() : loadCashHistory()) : null)
@@ -5004,6 +5240,7 @@ function setupRealtime(){
     if (FEATURES.caja) tables.push(['cuadre_caja', 'cuadre_caja']);
     if (FEATURES.trabajos) tables.push(['servicios', 'servicios'], ['tarea_servicios', 'tasks'], ['tarea_productos', 'tasks']);
     if (FEATURES.clientes) tables.push(['clientes', 'clientes']);
+    if (FEATURES.pedido) tables.push(['pedido_extras', 'pedido'], ['ajustes', 'pedido']);
     let ch = db.channel('acosta-sync');
     tables.forEach(([table, group]) => { ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => scheduleReload(group)); });
     ch.subscribe(status => {
@@ -5017,7 +5254,7 @@ function setupRealtime(){
 async function refreshAll(){
   lastFullRefresh = Date.now();
   await Promise.all([cargarTareas(), cargarTecnicos(), cargarInventario(), loadDebts(), loadServices(), loadClients(),
-    loaded.sales ? loadSales() : null, loaded.repo ? loadRepo() : null, currentPanel === 'cash' ? loadCash() : null
+    loaded.sales ? loadSales() : null, loaded.repo ? loadRepo() : null, currentPanel === 'cash' ? loadCash() : null, orderIfOpen()
   ].map(p => p && p.catch(err => console.warn(err))));
 }
 document.addEventListener('visibilitychange', () => {
@@ -5088,6 +5325,11 @@ const ACTIONS = {
   'correct-sale': el => correctSale(el.dataset.id),
   'cancel-correction': () => cancelCorrection(),
   'repo-range': el => setRepoRange(el.dataset.range),
+  'order-add': el => submitOrderExtra(el),
+  'order-pick': el => pickOrderProduct(el),
+  'order-extra': el => closeOrderExtra(el),
+  'order-copy': () => copyOrder(),
+  'order-toggle-all': () => { const out = orderRows().filter(r => r.group === 'out'), on = !out.every(r => r.on); out.forEach(r => orderSelect(r.key, { on })); renderOrder(); },
   'reload-repo': el => withBusy(el, () => Promise.all([loadRepo(), loadRepoHistory()])),
   'repo-buy': el => repoAction('buy', el.dataset.pid),
   'repo-receive': el => repoAction('receive', el.dataset.pid),
@@ -5210,6 +5452,16 @@ function bindUI(){
     r.onload = () => { APP_LOGO = r.result; safeSet('app_logo', APP_LOGO); loadLogo(); toast('Logo actualizado en este dispositivo', 'success'); };
     r.readAsDataURL(f);
   });
+  $('orderPhone').addEventListener('input', renderOrderSend);
+  $('orderPhone').addEventListener('change', () => saveOrderPhone().catch(err => handleError(err, 'Número')));
+  $('orderNewName').addEventListener('input', debounce(renderOrderPick, 100));
+  ['orderNewName', 'orderNewQty'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitOrderExtra($('orderAddBtn')); } }));
+  $('panel-order').addEventListener('change', e => {
+    const d = e.target.dataset;
+    if (d.ordOn) { orderSelect(d.ordOn, { on: e.target.checked }); renderOrderSend(); }
+    else if (d.ordQty) changeOrderQty(e.target).catch(err => handleError(err, 'Cantidad'));
+  });
+  $('panel-order').addEventListener('focusout', () => setTimeout(() => { if (ORDER_DIRTY) renderOrder(); }, 300));
   $('saleSearch').addEventListener('input', debounce(renderSaleSearch, 100));
   $('invoiceFile').addEventListener('change', e => openInvoice(e).catch(err => handleError(err, 'Factura')));
   $('invoiceBox').addEventListener('input', e => { if (e.target.dataset.invSearch) renderInvoicePick(e.target); });
@@ -5235,7 +5487,7 @@ function bindUI(){
    El Service Worker (sw.js) solo guarda los archivos públicos de la app.
    Nunca guarda el inicio de sesión ni las respuestas de Supabase.
    ===================================================================== */
-const APP_VERSION = '2026.12.27-3';   // igual que VERSION en sw.js
+const APP_VERSION = '2026.12.27-4';   // igual que VERSION en sw.js
 let CASH_UNSAVED = false;
 let PWA_REG = null, PWA_PROMPT = null, PWA_RELOADING = false, PWA_UPDATING = false, PWA_LEAVING = false;
 // Acciones que no guardan nada (navegar, abrir ventanas, ordenar…): se permiten sin conexión.
@@ -5246,7 +5498,7 @@ const OFFLINE_OK = new Set(['nav', 'toggle-nav', 'toggle-theme', 'prev-month', '
   'client-schedule', 'debtor-open', 'cli-pick', 'cli-unlink', 'sort-reset', 'th-sort', 'page-more', 'page-all', 'logout',
   'pwa-install', 'pwa-check-update', 'pwa-apply-update', 'pwa-later', 'pwa-ios-dismiss', 'reset-logo', 'pick-logo',
   'edit-task', 'pay-task', 'edit-product', 'edit-service', 'edit-debtor', 'client-edit', 'cash-open', 'cart-add',
-  'export-inventory', 'export-tasks']);
+  'order-toggle-all', 'order-copy', 'export-inventory', 'export-tasks']);
 function isOnline(){ return navigator.onLine !== false; }
 function offlineBlocked(){
   updateOfflineBar();
