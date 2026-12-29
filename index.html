@@ -406,6 +406,9 @@ body.resuming #loginFace,body.resuming #loginForm,body.resuming .login-card h1,b
 .toast.out{opacity:0;transform:translateX(20px);transition:all .25s}
 @keyframes slidein{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:none}}
 @media(max-width:640px){#toasts{top:auto;bottom:16px;right:16px;left:16px;max-width:none}}
+/* los mensajes no bloquean los toques y, en el celular, con una ventana abierta salen arriba para no tapar sus botones */
+#toasts{pointer-events:none}
+@media(max-width:640px){body:has(.modal-backdrop.open) #toasts{top:calc(12px + env(safe-area-inset-top,0px));bottom:auto}}
 
 /* ---------- responsive layout ---------- */
 @media(max-width:960px){
@@ -442,6 +445,7 @@ body.is-standalone #loginScreen{padding-top:max(24px,env(safe-area-inset-top,0px
 @media(max-width:720px){body.is-standalone .appbar{height:auto;padding-top:calc(8px + env(safe-area-inset-top,0px))}}
 .pwa-bar{position:fixed;left:50%;transform:translateX(-50%);z-index:400;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100vw - 24px);padding:10px 14px;border-radius:12px;box-shadow:var(--shadow-lg);font-size:14px;line-height:1.35}
 .pwa-bar[hidden]{display:none}
+#updateBar,#iosHint{z-index:95}  /* por debajo de las ventanas (100): no tapan sus botones */
 .pwa-bar .icon{width:18px;height:18px;flex:none}
 .pwa-bar .btn{min-height:34px;padding:5px 12px;font-size:13.5px}
 #offlineBar{bottom:calc(14px + env(safe-area-inset-bottom,0px));flex-wrap:nowrap;text-align:left;background:#7a1c1c;color:#fff;border:1px solid rgba(255,255,255,.25)}
@@ -1621,10 +1625,11 @@ let REPO_RANGE = { mode: 'all', from: null, to: null };
 const PENDING_REQ = new Map();
 let CASH_SALES = { efectivo: 0, transferencia: 0, tarjeta: 0, credito: 0 };
 let cashLoading = false;
+let CASH_FORM = null;            // día cuyos datos están puestos en el formulario de caja
+const CASH_PEND = new Map();     // cuadres escritos y aún sin guardar: fecha → datos
 let cashSaveTimer = null;
 let APP_STARTED = false;
 let CURRENT_USER = null;
-let RT_CHANNEL = null;
 let lastFullRefresh = Date.now();
 const FEATURES = { taskExtra: true, ventas: true, deudores: true, caja: true, trabajos: false, prodExtra: false, clientes: false, pedido: false };
 const loaded = { sales: false, repo: false, orderData: false };
@@ -1743,6 +1748,11 @@ async function fetchAll(table, orderCol = 'id', extra){
 }
 
 /* ---------- ventanas modales ---------- */
+// Consultas con filtros: el servidor entrega como máximo 1000 filas cada vez, así que se piden por páginas.
+async function fetchPages(make){
+  const size = 1000; let all = [];
+  for (let from = 0; ; from += size) { const data = await q(make().range(from, from + size - 1)); all = all.concat(data || []); if (!data || data.length < size) return all; }
+}
 function openDialog(id){
   const el = $(id);
   el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
@@ -2012,9 +2022,25 @@ function checkSessionDay(){
   if (document.visibilityState !== 'visible') { HIDDEN_AT = Date.now(); return; }
   // Volver a la pantalla de acceso (o terminar de abrirse la app) también lanza Face ID, sin insistir tras cancelarlo.
   if (!APP_STARTED && !JUST_OUT && (!FACE_AT || (HIDDEN_AT && Date.now() - HIDDEN_AT > 60000))) autoFaceLogin();
-  const day = safeGet(SESSION_DAY_KEY);
-  if (APP_STARTED && day && day !== sessionDay() && HIDDEN_AT && Date.now() - HIDDEN_AT > 10 * 60000) { forgetSession(); location.reload(); }
+  if (dayOver()) { forgetSession(); location.reload(); }
 }
+function dayOver(){ const day = safeGet(SESSION_DAY_KEY); return APP_STARTED && !!day && day !== sessionDay() && !!HIDDEN_AT && Date.now() - HIDDEN_AT > 10 * 60000; }
+// Si la app se queda abierta de un día para otro, las fechas que eran «hoy» pasan al nuevo día (si no, la primera venta quedaría con fecha de ayer).
+let APP_DAY = todayISO();
+function rollDay(){
+  const t = todayISO(), old = APP_DAY; if (t === old) return;
+  APP_DAY = t; if (!APP_STARTED) return;
+  if ($('saleDate').value === old && !SALE_INVOICE && !EDITING_SALE) $('saleDate').value = t;
+  if ($('taskDate').value === old && !$('taskTitle').value.trim()) {
+    $('taskDate').value = selectedDate = t;
+    const d = parseISO(old); if (calDate.getFullYear() === d.getFullYear() && calDate.getMonth() === d.getMonth()) calDate = firstOfMonth(new Date());
+  }
+  ['salesTo', 'repoHistTo', 'reportToDate'].forEach(id => { if ($(id).value === old) $(id).value = t; });
+  if ($('cashDate').value === old && currentPanel !== 'cash') $('cashDate').value = t;   // quien está cerrando la caja de ayer sigue en ayer
+  refreshTaskViews();
+  if (loaded.sales) loadSales().catch(err => console.warn(err));
+}
+setInterval(rollDay, 30000);
 
 /* =====================================================================
    ARRANQUE
@@ -3051,6 +3077,7 @@ function openEditTask(id){
   editTechs = [...t.techs];
   renderSelectedTechsForEdit();
   const c = COMP.edit = newComp('edit', t);
+  c.paid0 = t.paid;
   fillServiceSelects();
   $('et_service').innerHTML = '<option value="">— Ninguno (escribir libremente) —</option>' + serviceOptions(c.main && c.main.servicio_id);
   $('et_service').value = c.main && c.main.servicio_id != null && SERVICES.some(s => sameId(s.id, c.main.servicio_id)) ? String(c.main.servicio_id) : '';
@@ -3100,6 +3127,8 @@ async function saveEditedTask(btn){
   const c = COMP.edit;
   if (FEATURES.trabajos && c && sameId(c.taskId, editingTaskId)) { const errs = compErrors(c); if (errs.length) { compUpdate(c); toast(errs[0].msg, 'warn'); return; } }
   const orig = TASKS.find(x => sameId(x.id, editingTaskId));
+  // Un pago registrado en otro dispositivo mientras esta ventana estaba abierta no se borra al guardar otra cosa.
+  if (orig && c && c.paid0 != null && paid === c.paid0) updated.paid = orig.paid;
   const cli = await resolveClientOnce('edit', btn, { quiet: true }); if (!cli) return;
   if (cli.id !== undefined) updated.cliente_id = cli.id;
   else if (FEATURES.clientes && orig && orig.cliente_id != null && CLI_SEL.edit == null) updated.cliente_id = null;
@@ -3137,15 +3166,15 @@ function openPayTask(id){
 }
 async function savePayment(btn, full){
   const t = TASKS.find(x => sameId(x.id, payingTaskId)); if (!t) return;
-  let newPaid;
-  if (full) newPaid = t.value;
-  else {
-    const amount = num($('payAmount').value);
-    if (!(amount > 0)) { toast('Escribe un monto mayor que 0', 'warn'); return; }
-    newPaid = Math.round((t.paid + amount) * 100) / 100;
-    if (newPaid > t.value && !await uiConfirm({ title: 'Pago mayor al valor', message: `El total pagado (${formatMoney(newPaid)}) supera el valor del trabajo (${formatMoney(t.value)}). ¿Registrar igualmente?` })) return;
-  }
+  const amount = num($('payAmount').value);
+  if (!full && !(amount > 0)) { toast('Escribe un monto mayor que 0', 'warn'); return; }
   await withBusy(btn, async () => {
+    // Se suma sobre lo que hay AHORA en la base: si otro dispositivo acaba de registrar un pago, no se pierde.
+    const now = await q(db.from('tasks').select('value,paid').eq('id', t.id).maybeSingle());
+    if (!now) { closeDialog('modalPay'); await cargarTareas(); toast('Este trabajo ya no existe: se eliminó en otro dispositivo', 'warn'); return; }
+    const value = num(now.value), paid = num(now.paid), newPaid = full ? Math.max(value, paid) : round2(paid + amount);
+    if (Math.abs(paid - t.paid) > 0.004 && !await uiConfirm({ title: 'El pago cambió en otro dispositivo', message: `Aquí se veía pagado ${formatMoney(t.paid)}, pero ya hay ${formatMoney(paid)} de ${formatMoney(value)}.\n\n¿Dejar el total pagado en ${formatMoney(newPaid)}?`, confirmText: 'Registrar' })) { closeDialog('modalPay'); await cargarTareas(); return; }
+    if (!full && newPaid > value && !await uiConfirm({ title: 'Pago mayor al valor', message: `El total pagado (${formatMoney(newPaid)}) supera el valor del trabajo (${formatMoney(value)}). ¿Registrar igualmente?` })) return;
     await q(db.from('tasks').update({ paid: newPaid }).eq('id', t.id));
     closeDialog('modalPay');
     await cargarTareas();
@@ -3184,7 +3213,8 @@ async function clearAllTasks(opts = {}){
   try {
     const tasks = (await fetchAll('tasks', 'id')).map(normalizeTask);
     if (!tasks.length) { toast('No hay tareas para borrar', 'info'); return true; }
-    for (const part of chunk(tasks.map(backupRowOf), 500)) await q(db.from('tasks_backup').insert(part));
+    const deleted_at = new Date().toISOString();   // la misma hora para todos los bloques: así se restauran juntos
+    for (const part of chunk(tasks.map(t => ({ ...backupRowOf(t), deleted_at })), 500)) await q(db.from('tasks_backup').insert(part));
     for (const part of chunk(tasks.map(t => t.id), 200)) await q(db.from('tasks').delete().in('id', part));
     await cargarTareas();
     closeDialog('modalDay');
@@ -3199,10 +3229,10 @@ function taskSignature(t, withQty){
 }
 async function restoreTasksFromBackup(btn){
   await withBusy(btn, async () => {
-    const data = await q(db.from('tasks_backup').select('*').order('deleted_at', { ascending: false }).limit(5000));
+    const data = await fetchPages(() => db.from('tasks_backup').select('*').order('deleted_at', { ascending: false }).order('id', { ascending: true }));
     if (!data.length) { await uiAlert('No hay respaldos de trabajos en la tabla tasks_backup.'); return; }
     const latest = data[0].deleted_at;
-    const batch = data.filter(r => r.deleted_at === latest).map(normalizeTask);
+    const batch = data.filter(r => r.deleted_at === latest || Math.abs(new Date(latest) - new Date(r.deleted_at)) < 60000).map(normalizeTask);
     await cargarTareas();
     const counts = new Map();
     TASKS.forEach(t => { const k = taskSignature(t, true); counts.set(k, (counts.get(k) || 0) + 1); });
@@ -3380,11 +3410,11 @@ function renderTechReport(){
     box.innerHTML = `<div class="card"><div class="empty">No hay trabajos${esc(stateLabel)} de <b>${esc(tech)}</b> entre ${fmtDate(from)} y ${fmtDate(to)}.</div></div>`;
     return;
   }
-  const cats = {}; let services = 0, total = 0, paid = 0, missingQty = 0;
+  const cats = {}; let services = 0, total = 0, paid = 0, owed = 0, missingQty = 0;
   list.forEach(t => {
     const qn = t.quantity || 1; if (!t.quantity) missingQty++;
     const c = serviceCategory(t.title); cats[c] = (cats[c] || 0) + qn;
-    services += qn; total += t.value; paid += t.paid;
+    services += qn; total += t.value; paid += t.paid; owed += Math.max(0, t.value - t.paid);
   });
   // programado vs realizado (según el rango y técnico, sin el filtro de estado)
   let progHTML = '';
@@ -3414,7 +3444,7 @@ function renderTechReport(){
       <div class="kpi blue"><div class="k-label">Total de servicios</div><div class="k-value">${services}</div></div>
       <div class="kpi green"><div class="k-label">Total generado</div><div class="k-value">${formatMoney(total)}</div></div>
       <div class="kpi"><div class="k-label">Total pagado</div><div class="k-value">${formatMoney(paid)}</div></div>
-      <div class="kpi red"><div class="k-label">Saldo pendiente</div><div class="k-value">${formatMoney(Math.max(0, total - paid))}</div></div>
+      <div class="kpi red"><div class="k-label">Saldo pendiente</div><div class="k-value">${formatMoney(owed)}</div></div>
     </div>
     ${progHTML}
     <div class="report-types">${Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="chip">${esc(k)}: <b>${v}</b></span>`).join('')}</div>
@@ -3434,8 +3464,15 @@ async function cargarInventario(){
   renderInventory();
   renderSummary();
   if (loaded.orderData) renderOrder();
-  if (loaded.sales) { renderSaleSearch(); renderCart(); if (SALE_INVOICE && !(document.activeElement && document.activeElement.dataset.invSearch)) renderInvoice(); }
+  if (loaded.sales) {
+    // si se está escribiendo en la venta, no se redibuja ese cuadro (se perdería el cursor)
+    const f = document.activeElement, typing = sel => !!(f && f.closest && f.matches('input,select') && f.closest(sel));
+    renderSaleSearch(); if (typing('#cartTable')) updateCartTotals(); else renderCart();
+    if (SALE_INVOICE && !typing('#invoiceBox')) renderInvoice();
+  }
 }
+// Mano de obra guardada como producto (p. ej. «INSTALACION MINISPLIT»): no es mercancía, no vale como inventario ni se compra.
+function isLabor(name){ return INV_SERVICE.test(searchKey(name)); }
 function stockLevel(qn){ return qn <= 0 ? 'out' : qn <= 5 ? 'low' : 'ok'; }
 function renderInventory(){
   const tbody = document.querySelector('#invTable tbody');
@@ -3463,7 +3500,7 @@ function renderInventory(){
 }
 function renderSummary(){
   $('statProducts').textContent = PRODUCTS.length;
-  $('statInventory').textContent = formatMoney(PRODUCTS.reduce((a, p) => a + p.qty * p.price, 0));
+  $('statInventory').textContent = formatMoney(PRODUCTS.reduce((a, p) => a + (isLabor(p.name) ? 0 : p.qty * p.price), 0));
   $('statOut').textContent = PRODUCTS.filter(p => p.qty - reservedOf(p.id) <= 0).length;
   $('statLow').textContent = PRODUCTS.filter(p => { const d = p.qty - reservedOf(p.id); return d > 0 && d <= 5; }).length;
   renderDebtStats();
@@ -3490,7 +3527,7 @@ async function addProduct(btn){
 function editProduct(id){
   const p = PRODUCTS.find(x => sameId(x.id, id)); if (!p) return;
   editingProductId = p.id;
-  $('m_code').value = p.code; $('m_name').value = p.name; $('m_qty').value = p.qty; $('m_price').value = p.price;
+  $('m_code').value = p.code; $('m_name').value = p.name; $('m_qty').value = p.qty; $('m_qty').dataset.orig = p.qty; $('m_price').value = p.price;
   $('m_marca').value = p.marca || ''; $('m_modelo').value = p.modelo || ''; $('m_btu').value = p.capacidad_btu ?? ''; $('m_unidad').value = p.unidad || '';
   const res = reservedOf(p.id);
   $('m_reservedInfo').textContent = FEATURES.trabajos && res ? `Reservado para trabajos pendientes: ${fmtQty(res)} · Disponible: ${fmtQty(p.qty - res)}. La cantidad física no puede quedar por debajo de lo reservado.` : '';
@@ -3511,6 +3548,10 @@ async function saveProduct(btn){
   if (resv > 0 && updated.qty < resv) { toast(`Hay ${fmtQty(resv)} unidad(es) reservadas para trabajos: la cantidad no puede ser menor`, 'warn'); return; }
   const dup = PRODUCTS.find(p => !sameId(p.id, editingProductId) && norm(p.code) === norm(updated.code));
   if (dup && !await uiConfirm({ title: 'Código repetido', message: `El código ${updated.code} ya lo usa «${dup.name}». ¿Guardar igualmente?` })) return;
+  // La cantidad solo se envía si se cambió: si mientras tanto se vendió algo, no se pisa el stock.
+  const qty0 = Number($('m_qty').dataset.orig), now = prodById(editingProductId);
+  if (updated.qty === qty0) delete updated.qty;
+  else if (now && now.qty !== qty0 && !await uiConfirm({ title: 'La cantidad cambió mientras editabas', message: `Era ${fmtQty(qty0)} y ahora hay ${fmtQty(now.qty)} (hubo una venta, una compra u otro cambio).\n\n¿Dejar la cantidad en ${fmtQty(updated.qty)}?`, confirmText: `Dejar en ${fmtQty(updated.qty)}` })) return;
   await withBusy(btn, async () => {
     await q(db.from('productos').update(updated).eq('id', editingProductId));
     closeDialog('modalProduct');
@@ -3555,24 +3596,26 @@ async function importInventoryCSV(e){
     const missing = ['code', 'name', 'qty', 'price'].filter(c => idx[c] === undefined);
     if (missing.length) { await uiAlert('Faltan columnas: ' + missing.join(', ') + '\n\nLa primera fila debe ser: code,name,qty,price'); return; }
     await cargarInventario();
-    const existing = new Map(PRODUCTS.map(p => [norm(p.code), p]));
+    const existing = new Map(); PRODUCTS.forEach(p => { const k = norm(p.code); if (!existing.has(k)) existing.set(k, []); existing.get(k).push(p); });
     const seen = new Set();
-    const nuevos = [], actualizar = []; let invalid = 0, repeatedInFile = 0, iguales = 0;
+    const nuevos = [], actualizar = []; let invalid = 0, repeatedInFile = 0, iguales = 0, dudosos = 0;
     rows.slice(1).forEach(r => {
       const code = String(r[idx.code] ?? '').trim(), name = String(r[idx.name] ?? '').trim();
       if (!code || !name) { invalid++; return; }
       const qty = num(r[idx.qty]), price = num(r[idx.price]);
       if (qty < 0 || price < 0) { invalid++; return; }
-      const k = norm(code);
+      // Si varios productos comparten el código, se reconoce cuál es por el nombre; si no coincide ninguno, no se toca.
+      const same = existing.get(norm(code)) || [], k = same.length > 1 ? `${norm(code)}|${norm(name)}` : norm(code);
       if (seen.has(k)) { repeatedInFile++; return; }
       seen.add(k);
-      const ex = existing.get(k);
+      const ex = same.length > 1 ? same.find(p => norm(p.name) === norm(name)) : same[0];
+      if (same.length > 1 && !ex) { dudosos++; return; }
       if (!ex) nuevos.push({ code, name, qty, price });
       else if (ex.name !== name || ex.qty !== qty || ex.price !== price) actualizar.push({ id: ex.id, code, name, qty, price, before: ex });
       else iguales++;
     });
-    if (!nuevos.length && !actualizar.length) { await uiAlert(`No hay cambios que importar.\nYa existen sin cambios: ${iguales}\nFilas no válidas: ${invalid}\nCódigos repetidos en el archivo: ${repeatedInFile}`); return; }
-    if (!await uiConfirm({ title: 'Importar inventario', message: `Productos nuevos: ${nuevos.length}\nYa existen con datos distintos: ${actualizar.length}\nYa existen sin cambios: ${iguales}\nFilas no válidas: ${invalid}\nCódigos repetidos en el archivo (se usa la primera fila): ${repeatedInFile}\n\nLos productos nuevos se añadirán. No se crearán duplicados.`, confirmText: 'Continuar' })) return;
+    if (!nuevos.length && !actualizar.length) { await uiAlert(`No hay cambios que importar.\nYa existen sin cambios: ${iguales}\nFilas no válidas: ${invalid}\nCódigos repetidos en el archivo: ${repeatedInFile}${dudosos ? `\nCódigos que usan varios productos y el nombre no coincide (no se tocan): ${dudosos}` : ''}`); return; }
+    if (!await uiConfirm({ title: 'Importar inventario', message: `Productos nuevos: ${nuevos.length}\nYa existen con datos distintos: ${actualizar.length}\nYa existen sin cambios: ${iguales}\nFilas no válidas: ${invalid}\nCódigos repetidos en el archivo (se usa la primera fila): ${repeatedInFile}${dudosos ? `\nCódigos que usan varios productos y el nombre no coincide (no se tocan): ${dudosos}` : ''}\n\nLos productos nuevos se añadirán. No se crearán duplicados.`, confirmText: 'Continuar' })) return;
     let doUpdate = false;
     if (actualizar.length) {
       doUpdate = await uiConfirm({ title: 'Productos existentes', message: `${actualizar.length} producto(s) ya existen con el mismo código pero con datos distintos.\n\n¿Actualizar su nombre, cantidad y precio con los valores del CSV?`, confirmText: 'Actualizar', cancelText: 'No, omitirlos' });
@@ -3672,7 +3715,9 @@ function updateCartTotals(){
   $('cartTotal').textContent = formatMoney(total);
   $('confirmSaleBtn').disabled = !CART.length || Object.keys(issues).length > 0 || !FEATURES.ventas;
 }
-function clearCart(){ if (SALE_INVOICE) { $('saleNote').value = ''; $('saleClient').value = ''; resetClientPicker('sale'); $('saleDate').value = todayISO(); } dropInvoice(); CART = []; SALE_REQ = uuid(); renderCart(); renderSaleSearch(); }
+// Tras una corrección o una factura, la siguiente venta empieza con la fecha de hoy y en efectivo.
+function resetSaleDefaults(){ $('saleDate').value = todayISO(); $('saleMethod').selectedIndex = 0; }
+function clearCart(){ if (SALE_INVOICE) { $('saleNote').value = ''; $('saleClient').value = ''; resetClientPicker('sale'); resetSaleDefaults(); } dropInvoice(); CART = []; SALE_REQ = uuid(); renderCart(); renderSaleSearch(); }
 async function confirmSale(btn){
   if (!FEATURES.ventas) return;
   if (!CART.length) { toast('La venta está vacía', 'warn'); return; }
@@ -3703,7 +3748,8 @@ async function confirmSale(btn){
     const wasEdit = !!EDITING_SALE;
     CART = []; SALE_REQ = uuid(); EDITING_SALE = null;
     $('saleNote').value = ''; $('saleClient').value = ''; resetClientPicker('sale');
-    if (inv) { dropInvoice(); $('saleDate').value = todayISO(); if ($('salesFrom').value > fecha) $('salesFrom').value = fecha; }
+    if (inv || wasEdit) resetSaleDefaults();
+    if (inv) { dropInvoice(); if ($('salesFrom').value > fecha) $('salesFrom').value = fecha; }
     updateCorrectionUI();
     let cliMsg = '';
     if (FEATURES.clientes && cliObj && res && res.venta_id != null) {
@@ -3736,8 +3782,8 @@ async function loadSales(){
   const from = $('salesFrom').value, to = $('salesTo').value;
   if (!from || !to) { toast('Selecciona el rango de fechas', 'warn'); return; }
   if (from > to) { toast('La fecha inicial no puede ser posterior a la final', 'warn'); return; }
-  SALES = await q(db.from('ventas').select('*, ventas_detalle(*)').gte('fecha', from).lte('fecha', to)
-    .order('fecha', { ascending: false }).order('id', { ascending: false }).limit(3000));
+  SALES = await fetchPages(() => db.from('ventas').select('*, ventas_detalle(*)').gte('fecha', from).lte('fecha', to)
+    .order('fecha', { ascending: false }).order('id', { ascending: false }));
   renderSales();
 }
 function renderSales(){
@@ -3810,7 +3856,7 @@ function updateCorrectionUI(){
   $('saleFormTitle').textContent = EDITING_SALE ? 'Corregir venta' : 'Nueva venta';
   $('confirmSaleBtn').lastChild.textContent = EDITING_SALE ? 'Guardar corrección' : 'Confirmar venta';
 }
-function cancelCorrection(){ dropInvoice(); EDITING_SALE = null; CART = []; SALE_REQ = uuid(); $('saleDate').value = todayISO(); $('saleNote').value = ''; $('saleClient').value = ''; resetClientPicker('sale'); updateCorrectionUI(); renderCart(); renderSaleSearch(); }
+function cancelCorrection(){ dropInvoice(); EDITING_SALE = null; CART = []; SALE_REQ = uuid(); resetSaleDefaults(); $('saleNote').value = ''; $('saleClient').value = ''; resetClientPicker('sale'); updateCorrectionUI(); renderCart(); renderSaleSearch(); }
 
 /* =====================================================================
    FACTURA PDF DE ECUAFACT → VENTA
@@ -3820,7 +3866,7 @@ function cancelCorrection(){ dropInvoice(); EDITING_SALE = null; CART = []; SALE
    ===================================================================== */
 let SALE_INVOICE = null;   // factura leída: datos, líneas y a qué producto corresponde cada una
 let PDFJS = null;
-const FINAL_CONSUMER = '9999999999999';
+const isFinalConsumer = inv => /^9{10,13}$/.test(inv.clienteId || '') || searchKey(inv.cliente) === 'consumidor final';
 const invErr = msg => Object.assign(new Error(msg), { invoice: true });
 async function loadPdfJs(){
   if (PDFJS) return PDFJS;
@@ -4057,7 +4103,7 @@ async function openInvoice(e){
       if (inv.metodo) $('saleMethod').value = inv.metodo;
       $('saleNote').value = 'Factura ' + inv.numero;
       resetClientPicker('sale'); $('saleClient').value = '';
-      if (inv.cliente && inv.clienteId !== FINAL_CONSUMER) {
+      if (inv.cliente && !isFinalConsumer(inv)) {
         const c = FEATURES.clientes && inv.clienteId ? CLIENTS.filter(x => x.identificacion.replace(/\D/g, '') === inv.clienteId.replace(/\D/g, '')) : [];
         if (c.length === 1) pickClient('sale', c[0].id);
         else { $('saleClient').value = inv.cliente; $('salePhone').value = inv.telefono; }
@@ -4133,7 +4179,7 @@ function setInvoiceLine(i, change){
 // El RUC o la cédula de la factura identifican al cliente: se guarda para reconocerlo la próxima vez.
 async function linkInvoiceClient(){
   const inv = SALE_INVOICE;
-  if (!inv || !FEATURES.clientes || !inv.clienteId || inv.clienteId === FINAL_CONSUMER || norm($('saleClient').value) !== norm(inv.cliente)) return;
+  if (!inv || !FEATURES.clientes || !inv.clienteId || isFinalConsumer(inv) || norm($('saleClient').value) !== norm(inv.cliente)) return;
   if (clientById(CLI_SEL.sale) || CLIENTS.some(c => norm(c.nombre) === norm(inv.cliente))) return;
   const phone = cleanPhone($('salePhone').value); if (!phoneValid(phone)) return;
   const row = await q(db.from('clientes').insert([{ nombre: inv.cliente, telefono: phone || null, identificacion: inv.clienteId }]).select().single());
@@ -4168,7 +4214,7 @@ async function loadRepo(){
   if (!FEATURES.ventas) { tbody.innerHTML = '<tr><td colspan="7" class="empty" data-label="">Disponible después de actualizar la base de datos.</td></tr>'; return; }
   const { from, to } = repoDates();
   $('repoRangeLabel').textContent = !from && !to ? 'Mostrando: todos los pendientes.' : `Mostrando ventas ${from ? 'desde ' + fmtDate(from) : ''} ${to ? 'hasta ' + fmtDate(to) : ''}. «Comprado por recibir» siempre muestra el total pendiente.`;
-  REPO = (await q(db.rpc('reposicion_resumen', { p_desde: from, p_hasta: to }))) || [];
+  REPO = ((await q(db.rpc('reposicion_resumen', { p_desde: from, p_hasta: to }))) || []).filter(r => !isLabor(r.nombre));
   renderRepo();
 }
 function renderRepo(){
@@ -4226,7 +4272,7 @@ async function loadRepoHistory(){
   if (!from || !to || from > to) { toast('Revisa el rango de fechas del historial', 'warn'); return; }
   const fromTs = parseISO(from).toISOString();
   const toTs = parseISO(addDaysISO(to, 1)).toISOString();
-  REPO_HIST = await q(db.from('reposicion_compras').select('*').gte('created_at', fromTs).lt('created_at', toTs).order('created_at', { ascending: false }).limit(2000));
+  REPO_HIST = await fetchPages(() => db.from('reposicion_compras').select('*').gte('created_at', fromTs).lt('created_at', toTs).order('created_at', { ascending: false }).order('id', { ascending: false }));
   renderRepoHistory();
 }
 function renderRepoHistory(){
@@ -4266,7 +4312,7 @@ async function loadOrder(){
     q(db.from('ajustes').select('clave,valor').eq('clave', 'telefono_pedidos'))
   ]);
   if (seq !== ORDER_SEQ) return;
-  ORDER_REPO = repo || []; ORDER_EXTRAS = extras; loaded.orderData = true;
+  ORDER_REPO = (repo || []).filter(r => !isLabor(r.nombre)); ORDER_EXTRAS = extras; loaded.orderData = true;
   ORDER_PHONE = (aj[0] && aj[0].valor) || '';
   if (document.activeElement !== $('orderPhone')) $('orderPhone').value = ORDER_PHONE;
   // se olvidan los cambios de lo que ya no está en la lista
@@ -4284,7 +4330,7 @@ function orderRows(){
   const known = new Set(ORDER_REPO.map(r => idKey(r.producto_id)));   // vendidos por reponer o ya comprados y en camino
   return [
     ...ORDER_REPO.filter(r => num(r.pendiente_comprar) > 0).map(r => mk('b' + r.producto_id, 'buy', r.producto_id, r.nombre, r.codigo, num(r.pendiente_comprar), true, 'b' + num(r.pendiente_comprar))),
-    ...PRODUCTS.filter(p => p.qty <= 0 && !known.has(idKey(p.id))).sort((a, b) => a.name.localeCompare(b.name, 'es')).map(p => mk('o' + p.id, 'out', p.id, p.name, p.code, null, false, 'o')),
+    ...PRODUCTS.filter(p => p.qty <= 0 && !known.has(idKey(p.id)) && !isLabor(p.name)).sort((a, b) => a.name.localeCompare(b.name, 'es')).map(p => mk('o' + p.id, 'out', p.id, p.name, p.code, null, false, 'o')),
     ...ORDER_EXTRAS.map(e => mk('x' + e.id, 'extra', e.id, e.nombre, '', e.cantidad == null ? null : num(e.cantidad), true, 'x' + (e.cantidad ?? '')))
   ];
 }
@@ -4651,11 +4697,13 @@ const cashFields = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'cashReal'];
 function getCashKey(){ return 'cash_' + ($('cashDate').value || 'nofecha'); }
 function clearCash(){ cashFields.forEach(id => { $(id).value = ''; }); $('cashBy').value = ''; $('cashReviewed').value = ''; calcCash(); }
 let cashLoadSeq = 0;
+function fillCash(valores, by, rev){ const v = valores || {}; cashFields.forEach(id => { $(id).value = v[id] ?? ''; }); $('cashBy').value = by || ''; $('cashReviewed').value = rev || ''; }
 async function loadCash(){
   const date = $('cashDate').value;
   const seq = ++cashLoadSeq;
-  cashLoading = true;
+  if (CASH_FORM !== date) cashLoading = true;
   try {
+    if (CASH_PEND.size && isOnline()) await flushCash();   // primero se guarda lo que quedó escrito del otro día
     const local = safeJSON(safeGet('cash_' + date), null);
     const row = date && FEATURES.caja ? await q(db.from('cuadre_caja').select('*').eq('fecha', date).maybeSingle()) : null;
     const sums = { efectivo: 0, transferencia: 0, tarjeta: 0, credito: 0 };
@@ -4665,21 +4713,29 @@ async function loadCash(){
     }
     if (seq !== cashLoadSeq) return; // llegó una carga más reciente
     CASH_SALES = sums;
+    // Si es el mismo día y se está escribiendo (o falta guardar), solo se actualizan las ventas: no se toca lo escrito.
+    const f = document.activeElement, typing = f && (cashFields.includes(f.id) || f.id === 'cashBy' || f.id === 'cashReviewed');
+    if (CASH_FORM === date && (typing || CASH_PEND.has(date))) return;
     clearCash();
+    CASH_FORM = date;
     $('cashSaveState').textContent = '';
     if (!date) return;
     if (FEATURES.caja) {
-      if (row) {
-        const v = row.valores || {};
-        cashFields.forEach(id => { $(id).value = v[id] ?? ''; });
-        $('cashBy').value = row.elaborado_por || ''; $('cashReviewed').value = row.revisado_por || '';
-        $('cashSaveState').textContent = 'Guardado en la nube';
-      }
+      const pend = CASH_PEND.get(date);
+      if (pend) { fillCash(pend.valores, pend.elaborado_por, pend.revisado_por); $('cashSaveState').textContent = 'Pendiente de guardar'; }
+      else if (row) { fillCash(row.valores, row.elaborado_por, row.revisado_por); $('cashSaveState').textContent = 'Guardado en la nube'; }
       $('localCashBanner').hidden = !(local && !row);
     } else {
       $('localCashBanner').hidden = true;
-      if (local) { cashFields.forEach(id => { $(id).value = local[id] || ''; }); $('cashBy').value = local.cashBy || ''; $('cashReviewed').value = local.cashReviewed || ''; }
+      if (local) fillCash(local, local.cashBy, local.cashReviewed);
     }
+  } catch (err) {
+    // No se dejan a la vista los números de un día bajo la fecha de otro.
+    if (seq === cashLoadSeq && CASH_FORM !== date) {
+      CASH_FORM = null; CASH_SALES = { efectivo: 0, transferencia: 0, tarjeta: 0, credito: 0 }; clearCash(); $('localCashBanner').hidden = true;
+      $('cashSaveState').textContent = 'No se pudo cargar este día. Vuelve a elegir la fecha cuando haya conexión.';
+    }
+    throw err;
   } finally { if (seq === cashLoadSeq) { cashLoading = false; calcCash(); } }
   loadCashHistory().catch(err => handleError(err, 'Cuadres guardados'));
 }
@@ -4718,18 +4774,29 @@ function saveCashAuto(){
     $('cashSaveState').textContent = 'Guardado en este dispositivo';
     return;
   }
-  if (!isOnline()) { clearTimeout(cashSaveTimer); CASH_UNSAVED = true; $('cashSaveState').textContent = 'Sin conexión: este cuadre NO se ha guardado. Se guardará al volver la conexión.'; return; }
-  CASH_UNSAVED = false;
-  $('cashSaveState').textContent = 'Guardando…';
+  if (CASH_FORM !== date) { $('cashSaveState').textContent = 'Este día no se ha cargado, así que no se guarda. Vuelve a elegir la fecha.'; return; }
+  // Se anota ya con su fecha: aunque se cambie de día enseguida, se guarda en el día que era.
+  CASH_PEND.set(date, cashPayload());
   clearTimeout(cashSaveTimer);
-  cashSaveTimer = setTimeout(async () => {
-    try {
-      const p = cashPayload();
-      await q(db.from('cuadre_caja').upsert({ fecha: date, ...p, updated_at: new Date().toISOString() }, { onConflict: 'fecha' }));
-      if ($('cashDate').value === date) $('cashSaveState').textContent = 'Guardado ✓';
-      loadCashHistory().catch(err => console.warn(err));
-    } catch (err) { $('cashSaveState').textContent = 'No se pudo guardar'; handleError(err, 'Cuadre de caja'); }
-  }, 700);
+  if (!isOnline()) { $('cashSaveState').textContent = 'Sin conexión: este cuadre NO se ha guardado. Se guardará al volver la conexión.'; return; }
+  $('cashSaveState').textContent = 'Guardando…';
+  cashSaveTimer = setTimeout(flushCash, 700);
+}
+let cashFlushing = null;
+async function flushCash(){
+  clearTimeout(cashSaveTimer);
+  if (cashFlushing) { await cashFlushing; if (!CASH_PEND.size) return; }
+  cashFlushing = (async () => {
+    for (const [date, p] of [...CASH_PEND]) {
+      const here = () => $('cashDate').value === date && CASH_FORM === date;
+      try {
+        await q(db.from('cuadre_caja').upsert({ fecha: date, ...p, updated_at: new Date().toISOString() }, { onConflict: 'fecha' }));
+        if (CASH_PEND.get(date) === p) { CASH_PEND.delete(date); if (here()) $('cashSaveState').textContent = 'Guardado ✓'; }
+        loadCashHistory().catch(err => console.warn(err));
+      } catch (err) { if (here()) $('cashSaveState').textContent = 'No se pudo guardar. Se volverá a intentar.'; handleError(err, 'Cuadre de caja'); return; }
+    }
+  })();
+  try { await cashFlushing; } finally { cashFlushing = null; }
 }
 async function importLocalCash(btn){
   const date = $('cashDate').value;
@@ -4807,9 +4874,10 @@ async function restoreFromJSON(e){
     const counts = new Map();
     TASKS.forEach(t => { const k = taskSignature(t, true); counts.set(k, (counts.get(k) || 0) + 1); });
     const tasksNew = (T.tasks || []).map(normalizeTask).filter(t => { const k = taskSignature(t, true); if (counts.get(k) > 0) { counts.set(k, counts.get(k) - 1); return false; } return true; });
-    // productos: por código
-    const codes = new Set(PRODUCTS.map(p => norm(p.code)));
-    const prodNew = (T.productos || []).filter(p => p.code && !codes.has(norm(p.code)) && (codes.add(norm(p.code)), true));
+    // productos: por código (si varios comparten código, también por nombre, para no perder ninguno)
+    const pKey = p => `${norm(p.code)}|${norm(p.name)}`, exact = new Map(), byCode = new Map(), take = (m, k) => { const n = m.get(k) || 0; if (n) m.set(k, n - 1); return n > 0; };
+    PRODUCTS.forEach(p => { exact.set(pKey(p), (exact.get(pKey(p)) || 0) + 1); byCode.set(norm(p.code), (byCode.get(norm(p.code)) || 0) + 1); });
+    const prodNew = (T.productos || []).filter(p => p.code && !(take(exact, pKey(p)) && take(byCode, norm(p.code)))).filter(p => !take(byCode, norm(p.code)));
     // técnicos: por nombre
     const names = new Set(TECHS.map(norm));
     const techNew = (T.techs || []).filter(t => t.name && !names.has(norm(t.name)) && (names.add(norm(t.name)), true));
@@ -4827,9 +4895,9 @@ async function restoreFromJSON(e){
     const taskRows = tasksNew.map(t => { const r = backupRowOf(t); delete r.id; return r; });
     taskRows.forEach(r => { if ('venta_id' in r) r.venta_id = null; if ('cliente_id' in r && !clientById(r.cliente_id)) r.cliente_id = null; });
     for (const part of chunk(taskRows, 500)) await q(db.from('tasks').insert(part));
-    for (const part of chunk(prodNew.map(p => ({ code: p.code, name: p.name, qty: num(p.qty), price: num(p.price) })), 500)) await q(db.from('productos').insert(part));
+    for (const part of chunk(prodNew.map(p => ({ code: p.code, name: p.name, qty: num(p.qty), price: num(p.price), ...(FEATURES.prodExtra ? { marca: p.marca || null, modelo: p.modelo || null, capacidad_btu: p.capacidad_btu ?? null, unidad: p.unidad || null } : {}) })), 500)) await q(db.from('productos').insert(part));
     for (const part of chunk(techNew.map(t => ({ name: t.name })), 500)) await q(db.from('techs').insert(part));
-    for (const part of chunk(debtNew.map(d => ({ name: d.name, amount: num(d.amount), note: d.note || '' })), 500)) await q(db.from('deudores').insert(part));
+    for (const part of chunk(debtNew.map(d => ({ name: d.name, amount: num(d.amount), note: d.note || '', ...(FEATURES.clientes && clientById(d.cliente_id) ? { cliente_id: d.cliente_id } : {}) })), 500)) await q(db.from('deudores').insert(part));
     for (const part of chunk(servNew.map(x => ({ nombre: x.nombre, descripcion: x.descripcion || null, precio: num(x.precio), activo: x.activo !== false })), 500)) await q(db.from('servicios').insert(part));
     await Promise.all([cargarTareas(), cargarInventario(), cargarTecnicos(), loadDebts(), loadServices()]);
     toast(`Restauración completa: ${total} registro(s) añadidos`, 'success', 6000);
@@ -5540,7 +5608,6 @@ function setupRealtime(){
       else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') setRtStatus(false, 'Sincronización: se actualiza al volver a la app');
       else if (status === 'CLOSED') setRtStatus(false, 'Sincronización pausada');
     });
-    RT_CHANNEL = ch;
   } catch (err) { console.warn('Realtime', err); setRtStatus(false, 'Sincronización: se actualiza al volver a la app'); }
 }
 async function refreshAll(){
@@ -5550,7 +5617,10 @@ async function refreshAll(){
   ].map(p => p && p.catch(err => console.warn(err))));
 }
 document.addEventListener('visibilitychange', () => {
-  if (APP_STARTED && document.visibilityState === 'visible' && Date.now() - lastFullRefresh > 60000) refreshAll();
+  if (document.visibilityState !== 'visible') { if (CASH_PEND.size && isOnline()) flushCash().catch(err => console.warn(err)); return; }
+  if (dayOver()) return;   // se va a pedir entrar de nuevo: no se piden datos con una sesión que se está cerrando
+  rollDay();
+  if (APP_STARTED && Date.now() - lastFullRefresh > 60000) refreshAll();
 });
 
 /* =====================================================================
@@ -5783,8 +5853,7 @@ function bindUI(){
    El Service Worker (sw.js) solo guarda los archivos públicos de la app.
    Nunca guarda el inicio de sesión ni las respuestas de Supabase.
    ===================================================================== */
-const APP_VERSION = '2026.12.29-4';   // igual que VERSION en sw.js
-let CASH_UNSAVED = false;
+const APP_VERSION = '2026.12.29-5';   // igual que VERSION en sw.js
 let PWA_REG = null, PWA_PROMPT = null, PWA_RELOADING = false, PWA_UPDATING = false, PWA_LEAVING = false;
 // Acciones que no guardan nada (navegar, abrir ventanas, ordenar…): se permiten sin conexión.
 const OFFLINE_OK = new Set(['nav', 'toggle-nav', 'toggle-theme', 'prev-month', 'next-month', 'go-today', 'open-day', 'open-day-selected',
@@ -5859,7 +5928,7 @@ function setupPWA(){
     toast('Conexión restablecida', 'success');
     if (!APP_STARTED) resumeSession();
     if (APP_STARTED) {
-      if (CASH_UNSAVED && $('cashDate').value) saveCashAuto();
+      if (CASH_PEND.size) flushCash().catch(err => console.warn(err));
       refreshAll().catch(err => console.warn(err));
     }
   });
