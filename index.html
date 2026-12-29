@@ -2756,7 +2756,12 @@ function compUpdate(c){
     }
   }
   const valEl = $(ids.value), hint = $(ids.hint);
-  if (tt.priced && !c.valueManual) valEl.value = tt.total.toFixed(2);
+  // Lo añadido aparte del trabajo principal (servicios, equipos, materiales, menos el descuento) siempre mueve el valor total,
+  // también si el valor se acordó a mano: se suma o se resta solo lo que cambió.
+  const side = round2(tt.gross - tt.main - tt.disc);
+  if (tt.priced && !c.valueManual) { if (valEl.value === '' || num(valEl.value) !== tt.total) valEl.value = tt.total.toFixed(2); }
+  else if (c.valueManual && c.side != null && side !== c.side) valEl.value = Math.max(0, round2(num(valEl.value) + side - c.side)).toFixed(2);
+  c.side = side;
   if (!tt.priced) hint.innerHTML = '';
   else if (c.valueManual && Math.abs(num(valEl.value) - tt.total) > 0.004) hint.innerHTML = `Total calculado: <b>${formatMoney(tt.total)}</b> (valor escrito a mano) <button type="button" class="btn btn-secondary" data-action="comp-use-total" data-comp="${c.kind}">Usar total calculado</button>`;
   else hint.innerHTML = `Calculado: ${[tt.services ? 'servicios ' + formatMoney(tt.services) : '', tt.equip ? 'equipos ' + formatMoney(tt.equip) : '', tt.mat ? 'materiales ' + formatMoney(tt.mat) : '', tt.disc ? '− descuento ' + formatMoney(tt.disc) : ''].filter(Boolean).join(' + ').replace('+ −', '−') || formatMoney(0)}`;
@@ -2807,6 +2812,14 @@ async function renderSold(c){
       <span class="avail">Vincular</span></button>`).join('')
     : '<div class="hint">No hay ventas recientes sin vincular' + (f ? ' que coincidan con la búsqueda' : '') + '.</div>';
 }
+// Trabajo con valor pero sin precio desglosado: al añadirle algo, lo que ya valía pasa a ser el precio del trabajo principal.
+function compBase(c){
+  const ids = COMP_IDS[c.kind], { qty, unit } = compRead(c), v = num($(ids.value).value);
+  if (unit != null || c.extras.length || compLinesForTotals(c).length || num(c.discount) || !(v > 0) || !(qty > 0)) return;
+  const u = round2(v / qty);
+  if (Math.abs(round2(u * qty) - v) > 0.004) return;   // no divide exacto: se conserva el valor y se le suma lo nuevo
+  $(ids.unit).value = u; c.valueManual = false;
+}
 function compOf(el){ return COMP[el.dataset.comp]; }
 function compAddProd(el){
   const c = compOf(el); const p = prodById(el.dataset.id); if (!c || !p) return;
@@ -2816,7 +2829,7 @@ function compAddProd(el){
   const line = c.products.find(l => !l.venta_detalle_id && l.tipo === tipo && sameId(l.producto_id, p.id));
   const add = wholeUnit(p) ? 1 : Math.min(1, free);
   if (line) line.cantidad = String(round3(num(line.cantidad) + add));
-  else c.products.push({ producto_id: p.id, tipo, cantidad: String(add), precio: String(p.price), venta_detalle_id: null, code: p.code, name: p.name });
+  else { compBase(c); c.products.push({ producto_id: p.id, tipo, cantidad: String(add), precio: String(p.price), venta_detalle_id: null, code: p.code, name: p.name }); }
   c.prodDirty = true; c.search[tipo] = ''; c.open.add(tipo);
   renderComposer(c);
 }
@@ -3043,6 +3056,8 @@ function openEditTask(id){
   $('et_service').value = c.main && c.main.servicio_id != null && SERVICES.some(s => sameId(s.id, c.main.servicio_id)) ? String(c.main.servicio_id) : '';
   $('et_unit').value = c.main ? c.main.precio : '';
   c.autoTitle = t.title;
+  // Si el valor guardado es la suma de sus líneas, se sigue calculando solo; si se acordó a mano, se respeta.
+  const tt = compTotals(c); c.valueManual = !(tt.priced && Math.abs(num(t.value) - tt.total) <= 0.004);
   renderEditState(t);
   renderComposer(c);
   updateEditBalance();
@@ -5560,7 +5575,7 @@ const ACTIONS = {
   'add-task': el => addTask(el),
   'job-state': el => changeJobState(el),
   'cal-filter': el => { CAL_FILTER = el.dataset.f; renderCalendar(); renderDayList(); if (dayModalDate) renderDayModal(dayModalDate); },
-  'comp-add-serv': el => { const c = compOf(el); if (!c) return; c.extras.push({ servicio_id: null, nombre: '', cantidad: '1', precio: '' }); c.open.add('serv'); renderComposer(c); },
+  'comp-add-serv': el => { const c = compOf(el); if (!c) return; compBase(c); c.extras.push({ servicio_id: null, nombre: '', cantidad: '1', precio: '' }); c.open.add('serv'); renderComposer(c); },
   'comp-add-prod': el => compAddProd(el),
   'comp-remove': el => compRemove(el),
   'comp-use-total': el => { const c = compOf(el); if (!c) return; c.valueManual = false; compUpdate(c); },
@@ -5768,7 +5783,7 @@ function bindUI(){
    El Service Worker (sw.js) solo guarda los archivos públicos de la app.
    Nunca guarda el inicio de sesión ni las respuestas de Supabase.
    ===================================================================== */
-const APP_VERSION = '2026.12.29-3';   // igual que VERSION en sw.js
+const APP_VERSION = '2026.12.29-4';   // igual que VERSION en sw.js
 let CASH_UNSAVED = false;
 let PWA_REG = null, PWA_PROMPT = null, PWA_RELOADING = false, PWA_UPDATING = false, PWA_LEAVING = false;
 // Acciones que no guardan nada (navegar, abrir ventanas, ordenar…): se permiten sin conexión.
