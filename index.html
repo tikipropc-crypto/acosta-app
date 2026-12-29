@@ -445,6 +445,15 @@ body.is-standalone #loginScreen{padding-top:max(24px,env(safe-area-inset-top,0px
 @media(max-width:720px){body.is-standalone .appbar{height:auto;padding-top:calc(8px + env(safe-area-inset-top,0px))}}
 .pwa-bar{position:fixed;left:50%;transform:translateX(-50%);z-index:400;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100vw - 24px);padding:10px 14px;border-radius:12px;box-shadow:var(--shadow-lg);font-size:14px;line-height:1.35}
 .pwa-bar[hidden]{display:none}
+@media(min-width:641px){#proTable th,#proTable td{padding-left:8px;padding-right:8px}#proTable input[data-pro="cantidad"]{width:62px}#proTable input[data-pro="precio"]{width:88px}#proTable .actions-cell .btn{padding:6px}}
+#proTable input[data-pro="nombre"]{min-height:38px;padding:6px 8px;width:100%}
+.pro-group{font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:4px 2px 0}
+.pro-totals{display:flex;flex-direction:column;gap:4px;padding:10px 4px 0;font-size:15px}
+.pro-totals div{display:flex;justify-content:space-between;gap:12px}
+.pro-totals .big{font-size:19px;font-weight:800;padding-top:4px}
+.pro-pages{display:flex;flex-direction:column;gap:12px;background:var(--surface-2);border-radius:10px;padding:10px;min-height:120px}
+.pro-pages canvas{width:100%;height:auto;display:block;background:#fff;border-radius:4px;box-shadow:0 1px 6px rgba(11,37,69,.25)}
+@media(max-width:640px){#proTable td[data-label="Descripción"]:has(input){display:block;text-align:left}}
 #updateBar,#iosHint{z-index:95}  /* por debajo de las ventanas (100): no tapan sus botones */
 .pwa-bar .icon{width:18px;height:18px;flex:none}
 .pwa-bar .btn{min-height:34px;padding:5px 12px;font-size:13.5px}
@@ -623,6 +632,8 @@ tr.is-current td{background:var(--accent-soft)}
   <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></symbol>
   <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol>
   <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></symbol>
   <symbol id="i-users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
   <symbol id="i-cash" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></symbol>
@@ -732,6 +743,7 @@ tr.is-current td{background:var(--accent-soft)}
       <button class="nav-item" data-action="nav" data-panel="cli"><svg class="icon"><use href="#i-user"/></svg>Clientes</button>
       <button class="nav-item" data-action="nav" data-panel="inv"><svg class="icon"><use href="#i-box"/></svg>Inventario</button>
       <button class="nav-item" data-action="nav" data-panel="serv"><svg class="icon"><use href="#i-tool"/></svg>Servicios y precios</button>
+      <button class="nav-item" data-action="nav" data-panel="pro"><svg class="icon"><use href="#i-doc"/></svg>Proformas</button>
       <button class="nav-item" data-action="nav" data-panel="sales"><svg class="icon"><use href="#i-cart"/></svg>Ventas</button>
       <button class="nav-item" data-action="nav" data-panel="repo"><svg class="icon"><use href="#i-clipboard"/></svg>Productos por comprar</button>
       <button class="nav-item" data-action="nav" data-panel="order"><svg class="icon"><use href="#i-chat"/></svg>Enviar pedido</button>
@@ -1035,6 +1047,82 @@ tr.is-current td{background:var(--accent-soft)}
                 </table>
               </div>
             </div>
+          </div>
+        </section>
+
+        <!-- ================= PROFORMAS ================= -->
+        <section id="panel-pro" class="panel" aria-labelledby="h-pro">
+          <div class="page-head">
+            <div><h2 id="h-pro">Proformas</h2><p>Arma una proforma con productos del inventario y servicios, y envíala al cliente en PDF. No descuenta inventario ni registra una venta.</p></div>
+          </div>
+          <div class="banner warn" id="proMissing" hidden><svg class="icon"><use href="#i-alert"/></svg><div>Para hacer proformas, primero ejecuta <code>actualizacion_v6_proformas.sql</code> en Supabase.</div></div>
+          <div id="proBody">
+          <div class="grid-2">
+            <div class="card" id="proFormCard">
+              <div class="card-head"><h3><svg class="icon"><use href="#i-doc"/></svg><span id="proFormTitle">Nueva proforma</span></h3></div>
+              <div class="form-grid">
+                <div class="field span-2 cli-field needs-cli"><label for="proClient">Cliente</label><input id="proClient" type="text" placeholder="Nombre o teléfono del cliente" autocomplete="off"><div class="cli-sug" id="sug_pro" role="listbox" hidden></div><div class="cli-badge" id="cliBadge_pro" hidden></div></div>
+                <div class="field"><label for="proIdent">Cédula / RUC <span class="muted" style="font-weight:400">(opcional)</span></label><input id="proIdent" type="text" autocomplete="off" inputmode="numeric" maxlength="30"></div>
+                <div class="field"><label for="proPhone">Teléfono <span class="muted" style="font-weight:400">(opcional)</span></label><input id="proPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="Ej. 0991234567"></div>
+                <div class="field span-2"><label for="proAddress">Dirección <span class="muted" style="font-weight:400">(opcional)</span></label><input id="proAddress" type="text" autocomplete="off" maxlength="200"></div>
+              </div>
+              <div class="field" style="margin-top:14px">
+                <label for="proSearch">Añadir productos y servicios</label>
+                <input id="proSearch" type="search" placeholder="Busca por nombre o código…" autocomplete="off">
+              </div>
+              <div id="proResults" class="prod-results"></div>
+              <button type="button" class="btn btn-ghost btn-sm" data-action="pro-free" style="margin-top:8px"><svg class="icon"><use href="#i-plus"/></svg>Añadir otro concepto a mano</button>
+              <div class="label" style="margin:14px 0 6px">Detalle de la proforma</div>
+              <div class="table-wrap" style="max-height:none">
+                <table class="data rtable" id="proTable">
+                  <thead><tr><th>Descripción</th><th>Cantidad</th><th>Precio</th><th class="num">Total</th><th></th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <div class="form-grid" style="margin-top:12px">
+                <div class="field"><label for="proDiscount">Descuento ($)</label><input id="proDiscount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></div>
+                <div class="field"><label for="proDate">Fecha</label><input id="proDate" type="date"></div>
+                <div class="field"><label for="proDays">Válida por (días)</label><input id="proDays" type="number" min="1" max="365" step="1" inputmode="numeric" value="15"></div>
+                <div class="field span-2"><label class="check-row" style="font-weight:400"><input type="checkbox" id="proIva" checked> <span>Mostrar el IVA 15 % por separado <span class="muted">(ya está incluido en los precios; el total no cambia)</span></span></label></div>
+                <div class="field span-2"><label for="proNote">Observaciones <span class="muted" style="font-weight:400">(salen en la proforma)</span></label><textarea id="proNote" rows="2" maxlength="1500" placeholder="Ej. Incluye instalación. Garantía de 1 año."></textarea></div>
+              </div>
+              <div class="pro-totals" id="proTotals"></div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap">
+                <button class="btn btn-secondary" id="proClearBtn" data-action="pro-clear">Vaciar</button>
+                <button class="btn btn-success" id="proSaveBtn" data-action="pro-save" style="min-width:200px"><svg class="icon"><use href="#i-check"/></svg><span id="proSaveText">Guardar y ver PDF</span></button>
+              </div>
+            </div>
+            <div>
+              <div class="card">
+                <div class="card-head"><h3><svg class="icon"><use href="#i-clock"/></svg>Proformas guardadas</h3></div>
+                <div class="filter-row"><div class="field grow"><input id="proFilter" type="search" placeholder="Buscar por cliente, número o producto…" aria-label="Buscar proforma"></div><div class="sort-ctl" data-sort="pro"></div></div>
+                <div class="table-wrap">
+                  <table class="data rtable" id="proListTable">
+                    <thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th class="num">Total</th><th></th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="card">
+                <details class="comp-sec" id="proCompanyBox">
+                  <summary>Datos de tu empresa en la proforma</summary>
+                  <div class="comp-body">
+                    <p class="hint" style="margin:0 0 10px">Se guardan una sola vez y salen en todas las proformas.</p>
+                    <div class="form-grid">
+                      <div class="field span-2"><label for="pc_nombre">Nombre o razón social</label><input id="pc_nombre" type="text" maxlength="120"></div>
+                      <div class="field"><label for="pc_ruc">RUC</label><input id="pc_ruc" type="text" inputmode="numeric" maxlength="20"></div>
+                      <div class="field"><label for="pc_telefono">Teléfono</label><input id="pc_telefono" type="tel" maxlength="60"></div>
+                      <div class="field span-2"><label for="pc_direccion">Dirección</label><input id="pc_direccion" type="text" maxlength="160"></div>
+                      <div class="field span-2"><label for="pc_correo">Correo</label><input id="pc_correo" type="email" maxlength="120"></div>
+                      <div class="field span-2"><label for="pc_pago">Datos para el pago</label><textarea id="pc_pago" rows="3" maxlength="600" placeholder="Banco, tipo y número de cuenta, a nombre de quién…"></textarea></div>
+                      <div class="field span-2"><label for="pc_condiciones">Condiciones</label><textarea id="pc_condiciones" rows="3" maxlength="1000" placeholder="Ej. 50 % para empezar y 50 % al terminar."></textarea></div>
+                    </div>
+                    <button class="btn" data-action="pro-company-save" style="margin-top:12px"><svg class="icon"><use href="#i-check"/></svg>Guardar datos</button>
+                  </div>
+                </details>
+              </div>
+            </div>
+          </div>
           </div>
         </section>
 
@@ -1378,6 +1466,16 @@ tr.is-current td{background:var(--accent-soft)}
 </div>
 
 <!-- Editar trabajo -->
+<div id="modalProforma" class="modal-backdrop" aria-hidden="true">
+  <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="proModalTitle">
+    <div class="modal-head">
+      <div><h4 id="proModalTitle">Proforma</h4><div class="small muted" id="proModalSub"></div></div>
+      <button class="btn btn-ghost btn-icon" data-close="modalProforma" aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body"><div class="pro-pages" id="proPages"></div></div>
+    <div class="modal-foot" id="proModalFoot"></div>
+  </div>
+</div>
 <div id="modalDebtorDetail" class="modal-backdrop" aria-hidden="true">
   <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="debtorDetailTitle">
     <div class="modal-head">
@@ -1631,8 +1729,8 @@ let cashSaveTimer = null;
 let APP_STARTED = false;
 let CURRENT_USER = null;
 let lastFullRefresh = Date.now();
-const FEATURES = { taskExtra: true, ventas: true, deudores: true, caja: true, trabajos: false, prodExtra: false, clientes: false, pedido: false };
-const loaded = { sales: false, repo: false, orderData: false };
+const FEATURES = { taskExtra: true, ventas: true, deudores: true, caja: true, trabajos: false, prodExtra: false, clientes: false, pedido: false, proformas: false };
+const loaded = { sales: false, repo: false, orderData: false, pro: false };
 
 /* ---------- utilidades ---------- */
 function safeGet(k){ try { return localStorage.getItem(k); } catch { return null; } }
@@ -2031,6 +2129,7 @@ function rollDay(){
   const t = todayISO(), old = APP_DAY; if (t === old) return;
   APP_DAY = t; if (!APP_STARTED) return;
   if ($('saleDate').value === old && !SALE_INVOICE && !EDITING_SALE) $('saleDate').value = t;
+  if ($('proDate').value === old && !PRO_EDIT) $('proDate').value = t;
   if ($('taskDate').value === old && !$('taskTitle').value.trim()) {
     $('taskDate').value = selectedDate = t;
     const d = parseISO(old); if (calDate.getFullYear() === d.getFullYear() && calDate.getMonth() === d.getMonth()) calDate = firstOfMonth(new Date());
@@ -2058,6 +2157,7 @@ async function startApp(session){
   $('taskDate').value = selectedDate;
   $('saleDate').value = todayISO();
   $('cashDate').value = todayISO();
+  $('proDate').value = todayISO();
   $('salesFrom').value = addDaysISO(todayISO(), -6);
   $('salesTo').value = todayISO();
   $('repoHistFrom').value = addDaysISO(todayISO(), -29);
@@ -2097,7 +2197,8 @@ async function detectSchema(){
     ['prodExtra', () => db.from('productos').select('marca,modelo,capacidad_btu,unidad').limit(1)],
     ['clientes', () => db.from('clientes').select('id').limit(1)],
     ['clientesCols', () => db.from('tasks').select('cliente_id').limit(1)],
-    ['pedido', () => db.from('pedido_extras').select('id').limit(1)]
+    ['pedido', () => db.from('pedido_extras').select('id').limit(1)],
+    ['proformas', () => db.from('proformas').select('id').limit(1)]
   ];
   const results = await Promise.all(checks.map(([, fn]) => fn().then(r => r, e => ({ error: e }))));
   results.forEach((r, i) => {
@@ -2119,6 +2220,7 @@ async function detectSchema(){
   if (!FEATURES.caja) missing.push('cuadre de caja en la nube (se usa el navegador)');
   if (FEATURES.deudores && !FEATURES.clientes) missing.push('clientes con teléfono (ejecuta actualizacion_v3_clientes.sql)');
   if (FEATURES.clientes && !FEATURES.pedido) missing.push('enviar pedido por WhatsApp (ejecuta actualizacion_v4_pedido.sql)');
+  if (FEATURES.pedido && !FEATURES.proformas) missing.push('proformas (ejecuta actualizacion_v6_proformas.sql)');
   $('schemaBanner').hidden = missing.length === 0;
   $('schemaBannerText').textContent = missing.length ? `Pendiente: ${missing.join('; ')}.` : '';
 }
@@ -2137,6 +2239,7 @@ function showPanel(p){
   if (p === 'repo' && !loaded.repo) { loaded.repo = true; loadRepo().catch(err => handleError(err, 'Productos por comprar')); loadRepoHistory().catch(err => handleError(err, 'Historial')); }
   if (p === 'order') loadOrder().catch(err => handleError(err, 'Enviar pedido'));
   if (p === 'config') { loadAutoBackups().catch(err => console.warn(err)); loadFaceCard().catch(err => console.warn(err)); }
+  if (p === 'pro') openProPanel().catch(err => handleError(err, 'Proformas'));
   if (p === 'cash') loadCash().catch(err => handleError(err, 'Cuadre de caja'));
   if (p === 'report') loadTechReportSelector();
   if (p === 'debt') { renderPendingTasks(); renderDebts(); }
@@ -4187,6 +4290,343 @@ async function linkInvoiceClient(){
 }
 
 /* =====================================================================
+   PROFORMAS
+   Usa los productos del inventario y los servicios del catálogo con sus precios (que ya incluyen el IVA).
+   Cada proforma guarda su propia copia de nombres y precios. No descuenta inventario ni registra ventas.
+   El PDF se crea en este dispositivo.
+   ===================================================================== */
+const PRO_IVA = 15;
+let PROFORMAS = [], PRO_ITEMS = [], PRO_EDIT = null, PRO_REQ = uuid(), PRO_COMPANY = {}, PRO_FILE = null, PRO_SEQ = 0;
+const proNumber = p => 'PRO-' + String(p.id).padStart(6, '0');
+const PRO_FIELDS = ['nombre', 'ruc', 'telefono', 'direccion', 'correo', 'pago', 'condiciones'];
+
+async function openProPanel(){
+  $('proMissing').hidden = FEATURES.proformas; $('proBody').hidden = !FEATURES.proformas;
+  if (!FEATURES.proformas) return;
+  loaded.pro = true;
+  renderProSearch(); renderProItems();
+  await Promise.all([loadProformas(), loadProCompany()]);
+}
+async function loadProformas(){
+  PROFORMAS = await fetchAll('proformas', 'id');
+  renderProformas();
+}
+async function loadProCompany(){
+  const r = await q(db.from('ajustes').select('valor').eq('clave', 'proforma_empresa'));
+  PRO_COMPANY = safeJSON(r[0] && r[0].valor, null) || {};
+  if (!$('proCompanyBox').contains(document.activeElement)) PRO_FIELDS.forEach(k => { $('pc_' + k).value = PRO_COMPANY[k] || ''; });
+  if (!PRO_COMPANY.nombre) $('proCompanyBox').open = true;
+}
+async function saveProCompany(btn){
+  const c = {}; PRO_FIELDS.forEach(k => { c[k] = $('pc_' + k).value.trim(); });
+  if (!c.nombre) { toast('Escribe el nombre de tu empresa', 'warn'); $('pc_nombre').focus(); return; }
+  await withBusy(btn, async () => {
+    await q(db.from('ajustes').upsert({ clave: 'proforma_empresa', valor: JSON.stringify(c) }, { onConflict: 'clave' }));
+    PRO_COMPANY = c; $('proCompanyBox').open = false;
+    toast('Datos guardados. Saldrán en todas las proformas', 'success');
+  });
+}
+
+/* ---------- armar la proforma ---------- */
+function renderProSearch(){
+  const f = $('proSearch').value.trim();
+  const opt = (kind, id, name, small, right) => `<button type="button" class="prod-opt" data-action="pro-add" data-kind="${kind}" data-id="${esc(id)}"><span><b>${esc(name)}</b><small>${small}</small></span>${right}</button>`;
+  const serv = SERVICES.filter(s => s.activo && textMatches(`${s.nombre} ${s.descripcion || ''}`, f)).sort((a, b) => COLL.compare(a.nombre, b.nombre));
+  const prod = f ? PRODUCTS.filter(p => textMatches(`${p.code} ${p.name} ${p.marca} ${p.modelo}`, f)).slice(0, 30) : [];
+  // al buscar un código exacto, ese producto va primero
+  prod.sort((a, b) => (norm(b.code) === norm(f)) - (norm(a.code) === norm(f)));
+  const money = v => `<b>${formatMoney(v)}</b>`;
+  $('proResults').innerHTML =
+    (serv.length ? '<div class="pro-group">Servicios</div>' + serv.map(s => opt('servicio', s.id, s.nombre, esc(s.descripcion || 'Servicio'), money(s.precio))).join('') : '') +
+    (prod.length ? '<div class="pro-group">Inventario</div>' + prod.map(p => opt('producto', p.id, p.name, `${esc(p.code)}${isLabor(p.name) ? '' : ` · ${fmtQty(availableOf(p.id))} disponibles`}`, money(p.price))).join('') : '') +
+    (f ? (serv.length || prod.length ? '' : '<div class="hint">No hay productos ni servicios con ese nombre.</div>') : '<div class="hint">Escribe arriba para buscar en el inventario.</div>');
+}
+function proAdd(kind, id){
+  if (kind === 'concepto') PRO_ITEMS.push({ tipo: 'concepto', ref: null, codigo: '', nombre: '', cantidad: 1, precio: '' });
+  else {
+    const x = kind === 'servicio' ? SERVICES.find(s => sameId(s.id, id)) : prodById(id); if (!x) return;
+    const line = PRO_ITEMS.find(l => l.tipo === kind && sameId(l.ref, id));
+    if (line) line.cantidad = num(line.cantidad) + 1;
+    else PRO_ITEMS.push(kind === 'servicio' ? { tipo: kind, ref: x.id, codigo: '', nombre: x.nombre, cantidad: 1, precio: x.precio } : { tipo: kind, ref: x.id, codigo: x.code, nombre: x.name, cantidad: 1, precio: x.price });
+    toast(`Añadido: ${line ? `${fmtQty(line.cantidad)} × ` : ''}${kind === 'servicio' ? x.nombre : x.name}`, 'success', 1800);
+    if ($('proSearch').value) { $('proSearch').value = ''; renderProSearch(); }
+  }
+  renderProItems();
+  if (kind === 'concepto') { const i = document.querySelector(`#proTable [data-pro="nombre"][data-i="${PRO_ITEMS.length - 1}"]`); if (i) i.focus(); }
+}
+function renderProItems(){
+  const tbody = document.querySelector('#proTable tbody');
+  tbody.innerHTML = PRO_ITEMS.length ? PRO_ITEMS.map((it, i) => `<tr>
+      <td data-label="Descripción">${it.tipo === 'concepto' ? `<input type="text" data-pro="nombre" data-i="${i}" value="${esc(it.nombre)}" maxlength="200" placeholder="Describe el trabajo o producto" aria-label="Descripción">` : `<div><b>${esc(it.nombre)}</b><div class="hint">${it.tipo === 'servicio' ? 'Servicio' : esc(it.codigo)}</div></div>`}<div class="line-error" data-pro-err="${i}"></div></td>
+      <td data-label="Cantidad"><input class="cart-input" type="number" min="0" step="any" inputmode="decimal" data-pro="cantidad" data-i="${i}" value="${esc(it.cantidad)}" aria-label="Cantidad"></td>
+      <td data-label="Precio"><input class="cart-input" type="number" min="0" step="0.01" inputmode="decimal" data-pro="precio" data-i="${i}" value="${esc(it.precio)}" aria-label="Precio"></td>
+      <td data-label="Total" class="num" data-pro-line="${i}"></td>
+      <td data-label="" class="actions-cell"><button class="btn btn-sm btn-ghost" data-action="pro-remove" data-i="${i}" aria-label="Quitar">${icon('x')}</button></td></tr>`).join('')
+    : '<tr><td colspan="5" class="empty" data-label="">Toca un servicio o busca un producto para añadirlo.</td></tr>';
+  updateProTotals();
+}
+const proLine = it => round2(num(it.cantidad) * num(it.precio));
+function proIssue(it){
+  if (!String(it.nombre).trim()) return 'Escribe la descripción';
+  if (!(Number(it.cantidad) > 0)) return 'Cantidad inválida';
+  if (it.precio === '' || it.precio == null || !(Number(it.precio) >= 0)) return 'Escribe el precio';
+  return '';
+}
+function proTotals(){
+  const sum = round2(PRO_ITEMS.reduce((a, it) => a + proLine(it), 0)), disc = round2($('proDiscount').value), total = round2(sum - disc);
+  const pct = $('proIva').checked ? PRO_IVA : 0, sub = round2(total / (1 + pct / 100));
+  return { sum, disc, total, pct, sub, iva: round2(total - sub) };
+}
+function updateProTotals(){
+  PRO_ITEMS.forEach((it, i) => {
+    const cell = document.querySelector(`[data-pro-line="${i}"]`); if (cell) cell.textContent = formatMoney(proLine(it));
+    const err = document.querySelector(`[data-pro-err="${i}"]`), p = it.tipo === 'producto' ? prodById(it.ref) : null;
+    // el stock solo se avisa: una proforma se puede hacer aunque todavía no haya mercancía
+    if (err) err.textContent = p && !isLabor(p.name) && num(it.cantidad) > availableOf(p.id) ? `Solo hay ${fmtQty(Math.max(0, availableOf(p.id)))} en el inventario` : '';
+  });
+  const t = proTotals(), row = (a, b, c = '') => `<div class="${c}"><span>${a}</span><b>${b}</b></div>`;
+  $('proTotals').innerHTML = (t.disc > 0 ? row('Suma', formatMoney(t.sum)) + row('Descuento', '− ' + formatMoney(t.disc)) : '') +
+    (t.pct ? row('Subtotal sin IVA', formatMoney(t.sub)) + row(`IVA ${t.pct} %`, formatMoney(t.iva)) : '') + row('Total', formatMoney(t.total), 'big') +
+    (t.total < 0 ? '<div class="line-error">El descuento es mayor que el total.</div>' : '');
+  $('proSaveBtn').disabled = !PRO_ITEMS.length;
+}
+function resetProForm(){
+  PRO_ITEMS = []; PRO_EDIT = null; PRO_REQ = uuid();
+  ['proClient', 'proIdent', 'proAddress', 'proDiscount', 'proNote', 'proSearch'].forEach(id => { $(id).value = ''; });
+  resetClientPicker('pro'); $('proDate').value = todayISO(); $('proDays').value = 15; $('proIva').checked = true;
+  proFormMode(); renderProSearch(); renderProItems();
+}
+function proFormMode(){
+  $('proFormTitle').textContent = PRO_EDIT ? `Editar ${proNumber(PRO_EDIT)}` : 'Nueva proforma';
+  $('proSaveText').textContent = PRO_EDIT ? 'Guardar cambios y ver PDF' : 'Guardar y ver PDF';
+  $('proClearBtn').textContent = PRO_EDIT ? 'Cancelar edición' : 'Vaciar';
+}
+async function clearProforma(){
+  if (PRO_ITEMS.length && !await uiConfirm({ title: PRO_EDIT ? 'Cancelar la edición' : 'Vaciar la proforma', message: PRO_EDIT ? 'Los cambios sin guardar se pierden. La proforma guardada queda como estaba.' : 'Se quita todo lo que escribiste.', confirmText: PRO_EDIT ? 'Cancelar edición' : 'Vaciar', cancelText: 'Volver' })) return;
+  resetProForm();
+}
+async function saveProforma(btn){
+  const nombre = $('proClient').value.trim(), fecha = $('proDate').value, dias = Number($('proDays').value), ident = $('proIdent').value.trim();
+  if (!PRO_ITEMS.length) { toast('Añade al menos un producto o servicio', 'warn'); return; }
+  const bad = PRO_ITEMS.findIndex(it => proIssue(it));
+  if (bad >= 0) { const msg = proIssue(PRO_ITEMS[bad]); document.querySelector(`[data-pro-err="${bad}"]`).textContent = msg; toast(`Línea ${bad + 1}: ${msg}`, 'warn'); return; }
+  if (!nombre) { toast('Escribe el nombre del cliente', 'warn'); $('proClient').focus(); return; }
+  if (!isISODate(fecha)) { toast('Elige la fecha', 'warn'); return; }
+  if (!(Number.isInteger(dias) && dias >= 1 && dias <= 365)) { toast('Los días de validez deben ir de 1 a 365', 'warn'); $('proDays').focus(); return; }
+  const t = proTotals();
+  if ($('proDiscount').value !== '' && !(Number($('proDiscount').value) >= 0)) { toast('El descuento no es válido', 'warn'); return; }
+  if (t.total < 0) { toast('El descuento es mayor que el total', 'warn'); return; }
+  const cli = await resolveClientOnce('pro', btn); if (!cli) return;
+  await withBusy(btn, async () => {
+    const row = {
+      fecha, validez_dias: dias, cliente_id: cli.id ?? null, cliente_nombre: nombre,
+      cliente_identificacion: ident || null, cliente_telefono: cleanPhone($('proPhone').value) || null, cliente_direccion: $('proAddress').value.trim() || null,
+      items: PRO_ITEMS.map(it => ({ tipo: it.tipo, ref: it.ref, codigo: it.codigo || '', nombre: String(it.nombre).trim(), cantidad: Number(it.cantidad), precio: Number(it.precio) })),
+      descuento: t.disc, iva_pct: t.pct, nota: $('proNote').value.trim() || null
+    };
+    let saved;
+    if (PRO_EDIT) {
+      const rows = await q(db.from('proformas').update(row).eq('id', PRO_EDIT.id).eq('updated_at', PRO_EDIT.updated_at).select());
+      if (!rows.length) { await loadProformas(); await uiAlert('Esta proforma se cambió en otro dispositivo mientras la editabas, así que no se guardó encima. Cancela la edición y vuelve a abrirla para ver lo último.'); return; }
+      saved = rows[0];
+    } else saved = (await q(db.from('proformas').upsert({ request_id: PRO_REQ, ...row }, { onConflict: 'request_id' }).select()))[0];
+    // la cédula o el RUC que faltaba se guarda también en el cliente
+    const c = clientById(cli.id);
+    if (c && ident && !c.identificacion) { try { await q(db.from('clientes').update({ identificacion: ident }).eq('id', c.id)); c.identificacion = ident; renderClients(); } catch (err) { console.warn('Identificación', err); } }
+    if (cli.created || cli.phoneUpdated) loadClients().catch(err => handleError(err));
+    const was = !!PRO_EDIT;
+    resetProForm();
+    await loadProformas();
+    toast(`${proNumber(saved)} ${was ? 'actualizada' : 'guardada'}${clientNote(cli)}`, 'success');
+    openProforma(saved.id).catch(err => handleError(err, 'PDF'));
+  });
+}
+
+/* ---------- lista ---------- */
+function renderProformas(){
+  const tbody = document.querySelector('#proListTable tbody'), f = $('proFilter').value.trim();
+  const list = sortList('pro', PROFORMAS.filter(p => !f || textMatches(`${proNumber(p)} ${p.cliente_nombre} ${p.cliente_identificacion || ''} ${p.items.map(i => i.nombre).join(' ')}`, f)));
+  if (!list.length) { tbody.innerHTML = `<tr><td colspan="5" class="empty" data-label="">${PROFORMAS.length ? 'Ninguna proforma coincide.' : 'Aún no hay proformas.'}</td></tr>`; return; }
+  const pg = pageOf('pro', list, `${f}|${getSort('pro')}`);
+  tbody.innerHTML = pg.rows.map(p => { const v = p.estado === 'anulada'; return `<tr class="${v ? 'is-void' : ''}">
+      <td data-label="Número" class="nowrap"><b>${proNumber(p)}</b>${v ? ' <span class="pill st-void">Anulada</span>' : ''}</td>
+      <td data-label="Fecha" class="nowrap">${fmtDate(p.fecha)}</td>
+      <td data-label="Cliente"><div>${esc(p.cliente_nombre)}<div class="hint">${esc(p.items[0].nombre)}${p.items.length > 1 ? ` y ${p.items.length - 1} más` : ''}</div></div></td>
+      <td data-label="Total" class="num"><b>${formatMoney(p.total)}</b></td>
+      <td data-label="" class="actions-cell"><button class="btn btn-sm" data-action="pro-open" data-id="${esc(p.id)}">${icon('eye')}${v ? 'Ver' : 'Ver y enviar'}</button>${v ? '' : `<button class="btn btn-sm btn-secondary" data-action="pro-edit" data-id="${esc(p.id)}">${icon('edit')}Editar</button><button class="btn btn-sm btn-danger-outline" data-action="pro-void" data-id="${esc(p.id)}">Anular</button>`}</td></tr>`; }).join('') + pagerHTML('pro', pg, 5);
+}
+async function editProforma(id){
+  const p = PROFORMAS.find(x => sameId(x.id, id)); if (!p || p.estado === 'anulada') return;
+  if (PRO_ITEMS.length && !await uiConfirm({ title: 'Hay una proforma sin guardar', message: 'Si editas esta, se pierde lo que estabas escribiendo.', confirmText: 'Continuar' })) return;
+  closeDialog('modalProforma');
+  resetProForm();
+  PRO_EDIT = p; PRO_ITEMS = p.items.map(i => ({ ...i }));
+  CLI_SEL.pro = clientById(p.cliente_id) ? p.cliente_id : null;
+  $('proClient').value = p.cliente_nombre; $('proIdent').value = p.cliente_identificacion || ''; $('proPhone').value = p.cliente_telefono || ''; $('proAddress').value = p.cliente_direccion || '';
+  $('proDate').value = p.fecha; $('proDays').value = p.validez_dias; $('proDiscount').value = num(p.descuento) || ''; $('proIva').checked = num(p.iva_pct) > 0; $('proNote').value = p.nota || '';
+  renderClientBadge('pro'); proFormMode(); renderProItems();
+  $('proFormCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function voidProforma(id){
+  const p = PROFORMAS.find(x => sameId(x.id, id)); if (!p) return;
+  if (!await uiConfirm({ title: `Anular ${proNumber(p)}`, message: `${p.cliente_nombre} · ${formatMoney(p.total)}\n\nQueda en la lista como anulada.`, confirmText: 'Anular', danger: true })) return;
+  await withBusy(null, async () => {
+    await q(db.from('proformas').update({ estado: 'anulada' }).eq('id', p.id));
+    if (PRO_EDIT && sameId(PRO_EDIT.id, p.id)) resetProForm();
+    await loadProformas();
+    toast(`${proNumber(p)} anulada`, 'success');
+  });
+}
+
+/* ---------- PDF ---------- */
+let JSPDF_LOAD = null;
+function loadJsPDF(){
+  if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
+  return JSPDF_LOAD || (JSPDF_LOAD = new Promise((res, rej) => {
+    const el = document.createElement('script'); el.src = './vendor/jspdf/jspdf.umd.min.js';
+    el.onload = () => window.jspdf ? res(window.jspdf.jsPDF) : rej(new Error('ACOSTA: no se pudo cargar el creador de PDF.'));
+    el.onerror = () => { JSPDF_LOAD = null; el.remove(); rej(new Error('ACOSTA: no se pudo cargar el creador de PDF. Revisa tu internet y vuelve a intentarlo.')); };
+    document.head.appendChild(el);
+  }));
+}
+// Logo como imagen pequeña: el que se eligió en este dispositivo o el de ACOSTA.
+function proLogo(){
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || 256, h = img.naturalHeight || 256, k = Math.min(1, 320 / Math.max(w, h)), c = document.createElement('canvas');
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        res({ url: c.toDataURL('image/jpeg', 0.92), w: c.width, h: c.height });
+      } catch (err) { console.warn('Logo', err); res(null); }
+    };
+    img.onerror = () => res(null);
+    img.src = APP_LOGO || './icons/icon-512.png';
+  });
+}
+// La letra del PDF solo tiene caracteres latinos: se cambian los parecidos y se quitan los demás (emojis…).
+function pdfText(v){
+  return String(v ?? '').normalize('NFC').replace(/[\u2018\u2019\u2032]/g, "'").replace(/[\u201c\u201d\u2033]/g, '"').replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\u2026/g, '...').replace(/\u2022/g, '·').replace(/[\u00a0\u2000-\u200a\u202f]/g, ' ').replace(/\r\n?/g, '\n').replace(/[^\n\x20-\x7e\u00a1-\u00ff]/g, '');
+}
+async function buildProformaPDF(p, co){
+  const [JsPDF, logo] = await Promise.all([loadJsPDF(), proLogo()]);
+  const doc = new JsPDF({ unit: 'mm', format: 'a4', compress: true });
+  const NAVY = [11, 37, 69], GREY = [95, 107, 122], LINE = [214, 221, 230], SOFT = [240, 244, 249], L = 15, R = 195, W = R - L, BOTTOM = 276;
+  let y = 15;
+  const font = (size, bold, color = [25, 32, 44]) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...color); };
+  const wrap = (t, w) => doc.splitTextToSize(pdfText(t), w);
+  const put = (t, x, yy, o) => doc.text(typeof t === 'string' ? pdfText(t) : t, x, yy, o);
+  doc.setProperties({ title: `Proforma ${proNumber(p)}`, author: pdfText(co.nombre || 'ACOSTA') });
+
+  // cabecera: empresa a la izquierda, número a la derecha
+  let tx = L;
+  if (logo) { const k = Math.min(26 / logo.w, 24 / logo.h), w = logo.w * k; doc.addImage(logo.url, 'JPEG', L, y, w, logo.h * k); tx = L + w + 5; }
+  let ty = y + 5; const cw = 132 - tx;
+  font(14, true, NAVY); wrap(co.nombre || 'ACOSTA', cw).forEach(l => { put(l, tx, ty); ty += 5.6; });
+  font(9, false, GREY); put('Climatización y Refrigeración', tx, ty); ty += 4.4;
+  [co.ruc && `RUC: ${co.ruc}`, co.direccion, co.telefono && `Tel.: ${co.telefono}`, co.correo].filter(Boolean).forEach(t => wrap(t, cw).forEach(l => { put(l, tx, ty); ty += 4.2; }));
+  doc.setFillColor(...NAVY); doc.roundedRect(138, y, 57, 25, 2, 2, 'F');
+  font(15, true, [255, 255, 255]); put('PROFORMA', 166.5, y + 8, { align: 'center' });
+  font(11, true, [255, 255, 255]); put(proNumber(p), 166.5, y + 14.2, { align: 'center' });
+  font(8.5, false, [255, 255, 255]); put(`Fecha: ${fmtDate(p.fecha)}`, 166.5, y + 18.9, { align: 'center' }); put(`Válida hasta: ${fmtDate(addDaysISO(p.fecha, p.validez_dias))}`, 166.5, y + 22.7, { align: 'center' });
+  y = Math.max(ty, y + 28) + 3;
+
+  // cliente
+  const left = [['Cliente', p.cliente_nombre], ['Dirección', p.cliente_direccion]].filter(x => x[1]), right = [['Cédula / RUC', p.cliente_identificacion], ['Teléfono', p.cliente_telefono]].filter(x => x[1]);
+  font(9.5); const lw = right.length ? 88 : 150, ll = left.flatMap(([k, v]) => wrap(v, lw).map((l, i) => [i ? '' : k + ':', l]));
+  const ch = Math.max(ll.length, right.length) * 5 + 5;
+  doc.setFillColor(...SOFT); doc.roundedRect(L, y, W, ch, 2, 2, 'F');
+  ll.forEach(([k, l], i) => { const yy = y + 6 + i * 5; font(9.5, true, NAVY); if (k) put(k, L + 4, yy); font(9.5); put(l, L + 23, yy); });
+  right.forEach(([k, v], i) => { const yy = y + 6 + i * 5; font(9.5, true, NAVY); put(k + ':', 131, yy); font(9.5); put(wrap(v, 37)[0] || '', 156, yy); });
+  y += ch + 5;
+
+  // tabla
+  const X = { n: L + 3, desc: L + 12, qty: 137, unit: 165, tot: R - 3 };
+  const head = () => {
+    doc.setFillColor(...NAVY); doc.rect(L, y, W, 8, 'F'); font(9, true, [255, 255, 255]);
+    put('N.º', X.n - 1, y + 5.4); put('Descripción', X.desc, y + 5.4); put('Cant.', X.qty, y + 5.4, { align: 'right' }); put('P. unitario', X.unit, y + 5.4, { align: 'right' }); put('Total', X.tot, y + 5.4, { align: 'right' }); y += 8;
+  };
+  const need = h => { if (y + h > BOTTOM) { doc.addPage(); y = 15; return true; } return false; };
+  head();
+  p.items.forEach((it, i) => {
+    font(9.5); const lines = wrap(it.nombre, 105), code = it.tipo === 'producto' && it.codigo ? `Código ${it.codigo}` : it.tipo === 'servicio' ? 'Servicio' : '';
+    const h = lines.length * 4.5 + (code ? 3.8 : 0) + 3.6;
+    if (need(h)) head();
+    if (i % 2) { doc.setFillColor(248, 250, 252); doc.rect(L, y, W, h, 'F'); }
+    font(9.5); put(String(i + 1), X.n, y + 5); put(lines, X.desc, y + 5, { lineHeightFactor: 1.34 });
+    put(fmtQty(it.cantidad), X.qty, y + 5, { align: 'right' }); put(formatMoney(it.precio), X.unit, y + 5, { align: 'right' }); font(9.5, true); put(formatMoney(proLine(it)), X.tot, y + 5, { align: 'right' });
+    if (code) { font(7.8, false, GREY); put(code, X.desc, y + 5 + lines.length * 4.5 - 0.5); }
+    y += h; doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(L, y, R, y);
+  });
+  y += 4;
+
+  // totales
+  const disc = num(p.descuento), pct = num(p.iva_pct), rows = [];
+  if (disc > 0) rows.push(['Suma', formatMoney(num(p.total) + disc)], ['Descuento', '- ' + formatMoney(disc)]);
+  if (pct > 0) rows.push(['Subtotal sin IVA', formatMoney(p.subtotal)], [`IVA ${pct} %`, formatMoney(p.iva)]);
+  need(rows.length * 5.5 + 14);
+  rows.forEach(([k, v]) => { font(9.5, false, GREY); put(k, 128, y + 4); font(9.5); put(v, X.tot, y + 4, { align: 'right' }); y += 5.5; });
+  y += 1; doc.setFillColor(...NAVY); doc.roundedRect(124, y, R - 124, 10, 1.5, 1.5, 'F');
+  font(12, true, [255, 255, 255]); put('TOTAL', 128, y + 6.7); put(formatMoney(p.total), X.tot, y + 6.7, { align: 'right' }); y += 13;
+  if (pct > 0) { font(8, false, GREY); put('Los precios unitarios incluyen IVA.', R, y, { align: 'right' }); }
+  y += 5;
+
+  // observaciones, pago y condiciones
+  [['Observaciones', p.nota], ['Datos para el pago', co.pago], ['Condiciones', co.condiciones]].forEach(([k, v]) => {
+    if (!v || !pdfText(v).trim()) return;
+    font(9); const lines = wrap(v, W); need(6 + Math.min(lines.length, 4) * 4.4);
+    font(9.5, true, NAVY); put(k, L, y + 3); y += 7.6;
+    lines.forEach(l => { need(5); font(9); put(l, L, y); y += 4.4; }); y += 2.5;
+  });
+
+  // firmas
+  need(26); y = Math.max(y + 16, Math.min(y + 30, 250)); doc.setDrawColor(...GREY); doc.setLineWidth(0.3);
+  [[L + 12, co.nombre || 'ACOSTA'], [R - 72, 'Aceptado por el cliente']].forEach(([x, t]) => { doc.line(x, y, x + 60, y); font(8.5, false, GREY); put(wrap(t, 62)[0], x + 30, y + 4.5, { align: 'center' }); });
+
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) { doc.setPage(i); font(7.8, false, GREY); put('Esta proforma no reemplaza a la factura.', L, 288); put(`${proNumber(p)} · Página ${i} de ${n}`, R, 288, { align: 'right' }); if (p.estado === 'anulada') { doc.saveGraphicsState(); doc.setGState(new doc.GState({ opacity: 0.18 })); font(80, true, [200, 30, 30]); put('ANULADA', 60, 205, { angle: 50 }); doc.restoreGraphicsState(); } }
+  return doc.output('blob');
+}
+async function openProforma(id){
+  const p = PROFORMAS.find(x => sameId(x.id, id)); if (!p) return;
+  const seq = ++PRO_SEQ, foot = $('proModalFoot'), pages = $('proPages');
+  PRO_FILE = null;
+  $('proModalTitle').textContent = proNumber(p); $('proModalSub').textContent = `${p.cliente_nombre} · ${formatMoney(p.total)}`;
+  foot.innerHTML = ''; pages.innerHTML = '<div class="hint">Preparando el PDF…</div>';
+  openDialog('modalProforma');
+  let blob;
+  try { blob = await buildProformaPDF(p, PRO_COMPANY); }
+  catch (err) { if (seq === PRO_SEQ) pages.innerHTML = `<div class="line-error">${esc(sbErrorMsg(err))}</div>`; console.error(err); return; }
+  if (seq !== PRO_SEQ) return;
+  // el archivo queda listo antes de pulsar: el iPhone solo deja compartir al instante de tocar el botón
+  PRO_FILE = new File([blob], `${proNumber(p)} ${searchKey(p.cliente_nombre).toUpperCase().slice(0, 40)}.pdf`, { type: 'application/pdf' });
+  let can = false; try { can = !!(navigator.canShare && navigator.canShare({ files: [PRO_FILE] })); } catch {}
+  const wa = p.cliente_telefono ? waHref(p.cliente_telefono) : '';
+  const msg = `Hola ${p.cliente_nombre}, le envío la proforma ${proNumber(p)} por ${formatMoney(p.total)}, válida hasta el ${fmtDate(addDaysISO(p.fecha, p.validez_dias))}.`;
+  foot.innerHTML = (wa && !can ? `<a class="btn btn-secondary" href="${esc(`${wa}?text=${encodeURIComponent(msg)}`)}" target="_blank" rel="noopener noreferrer" title="Abre el chat con el mensaje escrito. Adjunta ahí el PDF descargado.">${icon('chat')}Abrir su WhatsApp</a>` : '') +
+    `<button class="btn ${can ? 'btn-secondary' : ''}" data-action="pro-download">${icon('download')}Descargar PDF</button>` +
+    (can ? `<button class="btn btn-success" data-action="pro-share">${icon('share')}Enviar</button>` : '');
+  // vista previa: el mismo PDF, dibujado página por página
+  try {
+    const task = (await loadPdfJs()).getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false, verbosity: 0 }), pdf = await task.promise;
+    const out = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const pg = await pdf.getPage(i), vp = pg.getViewport({ scale: 2 }), c = document.createElement('canvas');
+      c.width = vp.width; c.height = vp.height; c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Página ${i} de la proforma`);
+      await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; out.push(c);
+    }
+    if (seq === PRO_SEQ) pages.replaceChildren(...out);
+    task.destroy();
+  } catch (err) { console.warn('Vista previa', err); if (seq === PRO_SEQ) pages.innerHTML = '<div class="hint">El PDF está listo. No se pudo mostrar aquí, pero puedes descargarlo o enviarlo.</div>'; }
+}
+async function shareProforma(){
+  if (!PRO_FILE) return;
+  try { await navigator.share({ files: [PRO_FILE], title: PRO_FILE.name.replace(/\.pdf$/, '') }); }
+  catch (err) { if (err && err.name === 'AbortError') return; console.warn(err); toast('No se pudo abrir el menú de enviar. Descarga el PDF y adjúntalo.', 'warn', 6000); }
+}
+
+/* =====================================================================
    PRODUCTOS POR COMPRAR (reposición)
    ===================================================================== */
 function repoDates(){
@@ -4834,6 +5274,7 @@ async function exportFullBackup(btn){
     if (FEATURES.trabajos) tables.push('servicios', 'tarea_servicios', 'tarea_productos');
     if (FEATURES.clientes) tables.push('clientes');
     if (FEATURES.pedido) tables.push('pedido_extras', 'ajustes');
+    if (FEATURES.proformas) tables.push('proformas');
     const out = { app: 'ACOSTA', version: 2, created_at: new Date().toISOString(), user: CURRENT_USER && CURRENT_USER.email, tables: {}, local: localLegacyData() };
     for (const t of tables) out.tables[t] = await fetchAll(t, { cuadre_caja: 'fecha', ajustes: 'clave' }[t] || 'id');
     downloadFile(`respaldo_acosta_${stamp()}.json`, JSON.stringify(out, null, 1), 'application/json');
@@ -4957,7 +5398,7 @@ async function clearAllData(){
    funciona como antes). El ordenamiento y la paginación funcionan siempre.
    ===================================================================== */
 let CLIENTS = [];
-const CLI_SEL = { add: null, edit: null, debt: null, md: null, sale: null };
+const CLI_SEL = { add: null, edit: null, debt: null, md: null, sale: null, pro: null };
 let editingClientId = null;
 let CLIENT_LINK = null;          // { task } o { debt } al añadir teléfono desde un registro sin cliente
 let historyClientId = null;
@@ -5018,7 +5459,7 @@ async function loadClients(){
   if (seq !== CLIENTS_SEQ) return; // una carga más reciente (o un cambio local) la reemplaza
   CLIENTS = rows.map(normClient);
   renderClients();
-  ['add', 'edit', 'debt', 'md', 'sale'].forEach(renderClientBadge);
+  ['add', 'edit', 'debt', 'md', 'sale', 'pro'].forEach(renderClientBadge);
   if (APP_STARTED) { refreshTaskViews(); renderDebts(); if (loaded.sales) renderSales(); if (historyClientId != null && $('modalClientHist').classList.contains('open')) renderClientHistory(); }
 }
 function clientStats(){
@@ -5240,7 +5681,8 @@ const PICKERS = {
   edit: { name: 'et_client', phone: 'et_phone' },
   debt: { name: 'debName', phone: 'debPhone' },
   md: { name: 'md_name', phone: 'md_phone' },
-  sale: { name: 'saleClient', phone: 'salePhone' }
+  sale: { name: 'saleClient', phone: 'salePhone' },
+  pro: { name: 'proClient', phone: 'proPhone' }
 };
 function renderClientSug(kind){
   const p = PICKERS[kind], box = $('sug_' + kind); if (!box) return;
@@ -5258,6 +5700,7 @@ function pickClient(kind, id){
   $(p.name).value = c.nombre;
   $(p.phone).value = c.telefono || '';
   $('sug_' + kind).hidden = true;
+  if (kind === 'pro' && c.identificacion) $('proIdent').value = c.identificacion;
   renderClientBadge(kind);
 }
 function renderClientBadge(kind){
@@ -5423,6 +5866,12 @@ const SORT_DEFS = {
     ['name_az', 'Nombre del cliente', () => chain(by(d => d.name, 1, 'text'), byId())],
     ['state', 'Estado del pago (pendientes primero)', () => chain(by(d => num(d.amount) > 0 ? 0 : 1), byId())]
   ] },
+  pro: { def: 'recent', opts: [
+    ['recent', 'Más recientes (predeterminado)', () => byId(-1)],
+    ['oldest', 'Más antiguas', () => byId()],
+    ['amount_desc', 'Mayor importe', () => chain(by(p => num(p.total), -1), byId(-1))],
+    ['client_az', 'Cliente: A–Z', () => chain(by(p => p.cliente_nombre, 1, 'text'), byId(-1))]
+  ] },
   serv: { def: 'name_az', opts: [
     ['name_az', 'Nombre: A–Z (predeterminado)', () => by(s => s.nombre, 1, 'text')],
     ['name_za', 'Nombre: Z–A', () => by(s => s.nombre, -1, 'text')],
@@ -5448,7 +5897,7 @@ const SORT_DEFS = {
 const SORT_RENDER = {
   inv: () => renderInventory(), day: () => { renderDayList(); if (dayModalDate) renderDayModal(dayModalDate); },
   pend: () => renderPendingTasks(), sales: () => renderSales(), repo: () => renderRepo(), repoHist: () => renderRepoHistory(),
-  clients: () => renderClients(), debts: () => renderDebts(), serv: () => renderServices(), report: () => renderTechReport(), cash: () => renderCashHistory()
+  clients: () => renderClients(), debts: () => renderDebts(), serv: () => renderServices(), report: () => renderTechReport(), pro: () => renderProformas(), cash: () => renderCashHistory()
 };
 function sortPrefKey(){ return 'acosta_orden_' + ((CURRENT_USER && CURRENT_USER.id) || 'local'); }
 function sortPrefs(){ return safeJSON(safeGet(sortPrefKey()), {}) || {}; }
@@ -5578,6 +6027,7 @@ const RT_GROUPS = {
   pedido: () => orderIfOpen(),
   ventas: () => Promise.all([orderIfOpen(), loaded.sales ? loadSales() : null, loaded.repo ? loadRepo() : null, currentPanel === 'cash' ? loadCash() : null]),
   reposicion: () => Promise.all([orderIfOpen(), loaded.repo ? loadRepo() : null, loaded.repo ? loadRepoHistory() : null]),
+  proformas: () => (loaded.pro ? loadProformas() : null),
   deudores: () => loadDebts(),
   clientes: () => loadClients(),
   cuadre_caja: () => (currentPanel === 'cash' ? (!document.activeElement.closest('#panel-cash') ? loadCash() : loadCashHistory()) : null)
@@ -5601,6 +6051,7 @@ function setupRealtime(){
     if (FEATURES.trabajos) tables.push(['servicios', 'servicios'], ['tarea_servicios', 'tasks'], ['tarea_productos', 'tasks']);
     if (FEATURES.clientes) tables.push(['clientes', 'clientes']);
     if (FEATURES.pedido) tables.push(['pedido_extras', 'pedido'], ['ajustes', 'pedido']);
+    if (FEATURES.proformas) tables.push(['proformas', 'proformas']);
     let ch = db.channel('acosta-sync');
     tables.forEach(([table, group]) => { ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => scheduleReload(group)); });
     ch.subscribe(status => {
@@ -5613,7 +6064,7 @@ function setupRealtime(){
 async function refreshAll(){
   lastFullRefresh = Date.now();
   await Promise.all([cargarTareas(), cargarTecnicos(), cargarInventario(), loadDebts(), loadServices(), loadClients(),
-    loaded.sales ? loadSales() : null, loaded.repo ? loadRepo() : null, currentPanel === 'cash' ? loadCash() : null, orderIfOpen()
+    loaded.sales ? loadSales() : null, loaded.repo ? loadRepo() : null, currentPanel === 'cash' ? loadCash() : null, orderIfOpen(), loaded.pro ? loadProformas() : null
   ].map(p => p && p.catch(err => console.warn(err))));
 }
 document.addEventListener('visibilitychange', () => {
@@ -5685,6 +6136,17 @@ const ACTIONS = {
   'inv-skip': el => setInvoiceLine(Number(el.dataset.i), { skip: true, pid: null }),
   'inv-undo': el => setInvoiceLine(Number(el.dataset.i), { skip: false, pid: null, why: 'Elige el producto que corresponde.' }),
   'sales-range': el => withBusy(el, () => salesRange(el.dataset.range)),
+  'pro-add': el => proAdd(el.dataset.kind, el.dataset.id),
+  'pro-free': () => proAdd('concepto'),
+  'pro-remove': el => { PRO_ITEMS.splice(Number(el.dataset.i), 1); renderProItems(); },
+  'pro-clear': () => clearProforma(),
+  'pro-save': el => saveProforma(el),
+  'pro-open': el => openProforma(el.dataset.id),
+  'pro-edit': el => editProforma(el.dataset.id),
+  'pro-void': el => voidProforma(el.dataset.id),
+  'pro-share': () => shareProforma(),
+  'pro-download': () => { if (PRO_FILE) downloadFile(PRO_FILE.name, PRO_FILE, 'application/pdf'); },
+  'pro-company-save': el => saveProCompany(el),
   'load-sales': el => withBusy(el, () => loadSales()),
   'void-sale': el => voidSale(el.dataset.id),
   'correct-sale': el => correctSale(el.dataset.id),
@@ -5842,6 +6304,14 @@ function bindUI(){
     it[inp.dataset.cart] = inp.value;
     updateCartTotals();
   });
+  $('proSearch').addEventListener('input', debounce(renderProSearch, 100));
+  $('proSearch').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const b = $('proResults').querySelector('.prod-opt'); if (b && $('proSearch').value.trim()) b.click(); } });
+  $('proFilter').addEventListener('input', debounce(renderProformas, 120));
+  document.querySelector('#proTable tbody').addEventListener('input', e => {
+    const inp = e.target.closest('[data-pro]'), it = inp && PRO_ITEMS[Number(inp.dataset.i)]; if (!it) return;
+    it[inp.dataset.pro] = inp.value; updateProTotals();
+  });
+  $('proDiscount').addEventListener('input', updateProTotals); $('proIva').addEventListener('change', updateProTotals);
   $('cashDate').addEventListener('change', () => loadCash().catch(err => handleError(err, 'Cuadre de caja')));
   [...cashFields, 'cashBy', 'cashReviewed'].forEach(id => $(id).addEventListener('input', saveCashAuto));
   window.addEventListener('resize', debounce(() => { if (APP_STARTED && matchMedia('(max-width: 640px)').matches !== lastCompact) renderCalendar(); }, 200));
@@ -5853,7 +6323,7 @@ function bindUI(){
    El Service Worker (sw.js) solo guarda los archivos públicos de la app.
    Nunca guarda el inicio de sesión ni las respuestas de Supabase.
    ===================================================================== */
-const APP_VERSION = '2026.12.29-5';   // igual que VERSION en sw.js
+const APP_VERSION = '2026.12.29-6';   // igual que VERSION en sw.js
 let PWA_REG = null, PWA_PROMPT = null, PWA_RELOADING = false, PWA_UPDATING = false, PWA_LEAVING = false;
 // Acciones que no guardan nada (navegar, abrir ventanas, ordenar…): se permiten sin conexión.
 const OFFLINE_OK = new Set(['nav', 'toggle-nav', 'toggle-theme', 'prev-month', 'next-month', 'go-today', 'open-day', 'open-day-selected',
@@ -5863,6 +6333,7 @@ const OFFLINE_OK = new Set(['nav', 'toggle-nav', 'toggle-theme', 'prev-month', '
   'client-schedule', 'debtor-open', 'cli-pick', 'cli-unlink', 'sort-reset', 'th-sort', 'page-more', 'page-all', 'logout', 'face-login',
   'pwa-install', 'pwa-check-update', 'pwa-apply-update', 'pwa-later', 'pwa-ios-dismiss', 'reset-logo', 'pick-logo',
   'edit-task', 'pay-task', 'edit-product', 'edit-service', 'edit-debtor', 'client-edit', 'cash-open', 'cart-add',
+  'pro-add', 'pro-free', 'pro-remove', 'pro-clear', 'pro-open', 'pro-edit', 'pro-share', 'pro-download',
   'order-toggle-all', 'order-copy', 'export-inventory', 'export-tasks']);
 function isOnline(){ return navigator.onLine !== false; }
 function offlineBlocked(){
