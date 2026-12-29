@@ -1749,7 +1749,7 @@ function openDialog(id){
   el.dataset.openedAt = String(Date.now());
   document.body.classList.add('modal-open');
   if (!matchMedia('(pointer: coarse)').matches) {
-    setTimeout(() => { const f = el.querySelector('input:not([readonly]):not([type=hidden]), select, textarea'); if (f) f.focus(); }, 60);
+    setTimeout(() => { const f = el.querySelector('input:not([readonly]):not([type=hidden]), select, textarea'); if (f && !el.contains(document.activeElement)) f.focus(); }, 60);   // sin quitar el cursor de un campo ya en uso
   }
 }
 function closeDialog(id){
@@ -1828,6 +1828,7 @@ async function doLogin(e){
   if (!email || !password) { showLoginError('Escribe tu correo y tu contraseña.'); return; }
   if (!isOnline()) { showLoginError('Sin conexión a internet. Conéctate para iniciar sesión.'); return; }
   showLoginError('');
+  if (FACE_CTL) { FACE_CTL.abort(); FACE_CTL = null; $('loginFaceBtn').classList.remove('is-loading'); }
   const btn = $('loginBtn');
   btn.disabled = true; btn.classList.add('is-loading');
   try {
@@ -1891,25 +1892,48 @@ async function showFaceLogin(){
   $('loginFace').hidden = !(faceSet() && await faceDevice());
   return !$('loginFace').hidden;
 }
-async function doFaceLogin(btn){
-  if (APP_STARTED || btn.disabled) return;
-  if (!isOnline()) { faceLoginError('Sin conexión a internet. Conéctate para iniciar sesión.'); return; }
+// auto: Face ID salta solo al abrir la app. Si el iPhone no lo permite o se cancela, queda el botón, sin mensajes de error.
+let FACE_CTL = null, FACE_AT = 0;
+async function doFaceLogin(auto){
+  if (APP_STARTED) return;
+  if (!isOnline()) { if (!auto) faceLoginError('Sin conexión a internet. Conéctate para iniciar sesión.'); return; }
+  if (FACE_CTL) FACE_CTL.abort();              // un toque en el botón reemplaza al intento automático
+  const ctl = FACE_CTL = new AbortController(), btn = $('loginFaceBtn'), mine = () => FACE_CTL === ctl && !APP_STARTED;
   faceLoginError(''); showLoginError('');
-  const pass = $('loginBtn'); btn.disabled = pass.disabled = true; btn.classList.add('is-loading');
+  btn.classList.toggle('is-loading', !auto);
   try {
-    const { challenge_id, options } = await authCall('POST', 'passkeys/authentication/options', {});
-    const cred = await navigator.credentials.get({ publicKey: { ...options, challenge: b64uToBuf(options.challenge), allowCredentials: credList(options.allowCredentials), userVerification: 'required' } });
-    const s = await authCall('POST', 'passkeys/authentication/verify', { challenge_id, credential: credToJSON(cred) });
-    const { data, error } = await db.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token });
-    if (error) throw error;
-    $('loginPassword').value = '';
-    safeSet(SESSION_DAY_KEY, sessionDay());
-    await startApp(data.session);
+    for (let n = 0; ; n++) {
+      const { challenge_id, options } = await authCall('POST', 'passkeys/authentication/options', {});
+      if (!mine()) return;
+      let cred; const t0 = FACE_AT = Date.now();
+      try {
+        cred = await navigator.credentials.get({ signal: ctl.signal, publicKey: { ...options, challenge: b64uToBuf(options.challenge), allowCredentials: credList(options.allowCredentials), userVerification: 'required' } });
+      } catch (err) {
+        // Rechazado al instante = la app aún se estaba abriendo y la ventana no llegó a salir: se intenta de nuevo.
+        if (auto && n < 2 && err && err.name === 'NotAllowedError' && Date.now() - t0 < 500 && mine()) { await new Promise(r => setTimeout(r, 700)); if (mine()) continue; }
+        throw err;
+      }
+      if (!mine()) return;
+      btn.classList.add('is-loading');
+      const s = await authCall('POST', 'passkeys/authentication/verify', { challenge_id, credential: credToJSON(cred) });
+      if (!mine()) return;
+      const { data, error } = await db.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token });
+      if (error) throw error;
+      $('loginPassword').value = '';
+      safeSet(SESSION_DAY_KEY, sessionDay());
+      await startApp(data.session);
+      return;
+    }
   } catch (err) {
+    if (FACE_CTL !== ctl) return;
     console.warn('Face ID', err);
-    faceLoginError(faceErrorText(err));
     if (err && err.code === 'webauthn_credential_not_found') safeRemove(FACE_KEY);
-  } finally { btn.disabled = pass.disabled = false; btn.classList.remove('is-loading'); }
+    if (!auto || (err && err.name === 'Error' && err.code)) faceLoginError(faceErrorText(err));
+  } finally { if (FACE_CTL === ctl) { FACE_CTL = null; btn.classList.remove('is-loading'); } }
+}
+function autoFaceLogin(){
+  if (APP_STARTED || FACE_CTL || RESUMING || $('loginFace').hidden || $('loginBtn').disabled || $('loginPassword').value || document.visibilityState !== 'visible') return;
+  doFaceLogin(true);
 }
 async function loadFaceCard(){
   const card = $('faceCard'); if (!await faceDevice()) { card.hidden = true; return; }
@@ -1953,13 +1977,19 @@ async function removeFace(btn){
     toast('Llave quitada', 'success'); await loadFaceCard();
   });
 }
+let LOGGING_OUT = false;   // para recargar una sola vez al cerrar sesión
 async function logout(){
   if (!await uiConfirm({ title: 'Cerrar sesión', message: '¿Deseas cerrar la sesión?', confirmText: 'Cerrar sesión' })) return;
+  LOGGING_OUT = true;
   // Solo este dispositivo; se olvida aquí aunque no haya internet.
   try { await Promise.race([db.auth.signOut({ scope: 'local' }), new Promise(r => setTimeout(r, 4000))]); } catch (err) { console.error(err); }
+  markLoggedOut();
   forgetSession();
   location.reload();
 }
+// Quien acaba de cerrar sesión no quiere que Face ID lo vuelva a meter en ese momento.
+function markLoggedOut(){ try { sessionStorage.setItem('acosta_salio', '1'); } catch {} }
+function justLoggedOut(){ try { const v = sessionStorage.getItem('acosta_salio'); sessionStorage.removeItem('acosta_salio'); return !!v; } catch { return false; } }
 // Al abrir la app el mismo día se entra directo, sin pedir correo ni contraseña.
 let RESUMING = false;
 async function resumeSession(){
@@ -1977,9 +2007,11 @@ async function resumeSession(){
 }
 // La app instalada puede quedarse abierta en segundo plano: al volver otro día también se pide entrar.
 // Si solo se salió un momento (menos de 10 minutos) no se interrumpe, para no perder lo que se está escribiendo.
-let HIDDEN_AT = 0;
+let HIDDEN_AT = 0, JUST_OUT = false;
 function checkSessionDay(){
   if (document.visibilityState !== 'visible') { HIDDEN_AT = Date.now(); return; }
+  // Volver a la pantalla de acceso (o terminar de abrirse la app) también lanza Face ID, sin insistir tras cancelarlo.
+  if (!APP_STARTED && !JUST_OUT && (!FACE_AT || (HIDDEN_AT && Date.now() - HIDDEN_AT > 60000))) autoFaceLogin();
   const day = safeGet(SESSION_DAY_KEY);
   if (APP_STARTED && day && day !== sessionDay() && HIDDEN_AT && Date.now() - HIDDEN_AT > 10 * 60000) { forgetSession(); location.reload(); }
 }
@@ -5513,7 +5545,7 @@ const ACTIONS = {
   'nav': el => showPanel(el.dataset.panel),
   'toggle-nav': () => document.body.classList.toggle('nav-open'),
   'logout': () => logout(),
-  'face-login': el => doFaceLogin(el),
+  'face-login': () => doFaceLogin(false),
   'face-enable': el => enableFace(el),
   'face-remove': el => removeFace(el),
   'toggle-theme': () => toggleTheme(),
@@ -5736,7 +5768,7 @@ function bindUI(){
    El Service Worker (sw.js) solo guarda los archivos públicos de la app.
    Nunca guarda el inicio de sesión ni las respuestas de Supabase.
    ===================================================================== */
-const APP_VERSION = '2026.12.29-2';   // igual que VERSION en sw.js
+const APP_VERSION = '2026.12.29-3';   // igual que VERSION en sw.js
 let CASH_UNSAVED = false;
 let PWA_REG = null, PWA_PROMPT = null, PWA_RELOADING = false, PWA_UPDATING = false, PWA_LEAVING = false;
 // Acciones que no guardan nada (navegar, abrir ventanas, ordenar…): se permiten sin conexión.
@@ -5787,7 +5819,7 @@ function renderPWAStatus(){
 // También al entrar directo con la sesión del día, mientras no se haya tocado nada.
 let USER_TOUCHED = false;
 ['pointerdown', 'keydown', 'input'].forEach(ev => window.addEventListener(ev, () => { USER_TOUCHED = true; }, { capture: true, passive: true }));
-function canAutoUpdate(){ return !PWA_LEAVING && (!APP_STARTED || !USER_TOUCHED) && !$('loginBtn').disabled && !$('loginEmail').value && !$('loginPassword').value; }
+function canAutoUpdate(){ return !PWA_LEAVING && !FACE_CTL && (!APP_STARTED || !USER_TOUCHED) && !$('loginBtn').disabled && !$('loginEmail').value && !$('loginPassword').value; }
 function showUpdateBar(){ if (PWA_REG && PWA_REG.waiting && navigator.serviceWorker.controller) $('updateBar').hidden = false; }
 function applyUpdate(){
   const w = PWA_REG && PWA_REG.waiting;
@@ -5854,14 +5886,14 @@ document.addEventListener('DOMContentLoaded', () => {
   setupPWA();
   if (!db) { showLoginError('No se pudo cargar la conexión con Supabase. Revisa tu internet y recarga la página.'); return; }
   db.auth.onAuthStateChange(event => {
-    if (event === 'SIGNED_OUT' && APP_STARTED) location.reload();
+    if (event === 'SIGNED_OUT' && APP_STARTED && !LOGGING_OUT) location.reload();
   });
   document.addEventListener('visibilitychange', checkSessionDay);
   // Si se cierra la sesión en otra pestaña, esta también se cierra.
-  window.addEventListener('storage', e => { if (e.key === SESSION_KEY && e.newValue === null && APP_STARTED) location.reload(); });
-  const face = showFaceLogin();
+  window.addEventListener('storage', e => { if (e.key === SESSION_KEY && e.newValue === null && APP_STARTED && !LOGGING_OUT) { markLoggedOut(); location.reload(); } });
+  const face = showFaceLogin(); JUST_OUT = justLoggedOut();
   if (hasDaySession()) resumeSession();
-  else face.then(on => { if (!on) setTimeout(() => $('loginEmail').focus(), 100); });
+  else face.then(on => { if (!on) setTimeout(() => $('loginEmail').focus(), 100); else if (!JUST_OUT) autoFaceLogin(); });
 });
 </script>
 <div class="pwa-bar" id="offlineBar" role="alert" hidden><svg class="icon"><use href="#i-alert"/></svg><span><b>Sin conexión a internet.</b> No se pueden cargar ni guardar datos. Los cambios no se confirmarán hasta que vuelva la conexión.</span></div>
