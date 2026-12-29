@@ -365,7 +365,10 @@ table.data tr.is-void td.actions-cell,table.data tr.is-void td.status-cell{text-
 @media(min-width:641px){#cartTable input[data-cart="precio"]{min-width:88px}}
 .login-resume{display:none;text-align:center;color:var(--muted);margin:18px 0}
 body.resuming .login-resume{display:block}
-body.resuming #loginForm,body.resuming .login-card h1,body.resuming .login-card .sub{display:none}
+.login-or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin:16px 0 12px}
+.login-or::before,.login-or::after{content:'';flex:1;border-top:1px solid var(--border)}
+.face-key{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border)}
+body.resuming #loginFace,body.resuming #loginForm,body.resuming .login-card h1,body.resuming .login-card .sub{display:none}
 .inv-job{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:8px}
 .inv-line input,.inv-line .prod-results{width:100%}
 .inv-line .prod-results:empty{display:none}
@@ -647,6 +650,7 @@ tr.is-current td{background:var(--accent-soft)}
   <symbol id="i-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
   <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
   <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></symbol>
+  <symbol id="i-face" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M8.5 9v1.5M15.5 9v1.5M12 9v4h-1M9 16c1.8 1.3 4.2 1.3 6 0"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
   <symbol id="i-mail" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><path d="M22 6l-10 7L2 6"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></symbol>
@@ -669,6 +673,11 @@ tr.is-current td{background:var(--accent-soft)}
     <h1>Iniciar sesión</h1>
     <p class="sub">Accede con tu correo y contraseña de la empresa</p>
     <p class="login-resume" role="status">Abriendo ACOSTA…</p>
+    <div id="loginFace" hidden>
+      <button type="button" class="btn" id="loginFaceBtn" data-action="face-login" style="min-height:52px;font-size:16px;width:100%"><svg class="icon"><use href="#i-face"/></svg><span class="face-enter"></span></button>
+      <div id="loginFaceError" class="login-error" role="alert" style="margin-top:12px" hidden></div>
+      <div class="login-or">o con tu contraseña</div>
+    </div>
     <form id="loginForm" novalidate>
       <div class="field">
         <label for="loginEmail">Correo electrónico</label>
@@ -1302,6 +1311,13 @@ tr.is-current td{background:var(--accent-soft)}
               </div>
               <p class="hint">Sesión: <b id="cfgUser"></b> · <span id="cfgRt"></span></p>
             </div>
+            <div class="card" id="faceCard" hidden>
+              <div class="card-head"><h3><svg class="icon"><use href="#i-face"/></svg><span class="face-enter"></span></h3></div>
+              <p id="faceState" style="margin:0 0 10px"></p>
+              <div class="btn-stack"><button class="btn" data-action="face-enable" id="faceEnableBtn" hidden><svg class="icon"><use href="#i-face"/></svg><span id="faceEnableLabel"></span></button></div>
+              <div id="faceKeys"></div>
+              <p class="hint" id="faceHint" style="margin-top:8px"></p>
+            </div>
             <div class="card" id="pwaCard">
               <div class="card-head"><h3><svg class="icon"><use href="#i-download"/></svg>Aplicación en tus dispositivos</h3></div>
               <p class="hint" id="pwaStatus">Comprobando…</p>
@@ -1826,6 +1842,117 @@ async function doLogin(e){
     btn.disabled = false; btn.classList.remove('is-loading');
   }
 }
+/* ---------- Entrar con Face ID, Touch ID o huella (llaves de acceso de Supabase Auth) ----------
+   El dispositivo guarda la llave privada y solo la usa si reconoce a la persona; aquí nunca llega la cara ni la huella.
+   La contraseña sigue funcionando siempre. En este dispositivo solo se anota que está activado (no es un secreto). */
+const FACE_KEY = 'acosta_faceid';
+const faceName = () => isIOS() ? 'Face ID' : 'tu huella o rostro';
+const faceSet = () => { try { return JSON.parse(safeGet(FACE_KEY) || 'null'); } catch { return null; } };
+let FACE_DEVICE = null;
+function faceDevice(){
+  return FACE_DEVICE = FACE_DEVICE || (async () => { try { return !window.ACOSTA_DEMO && !!db && window.isSecureContext && !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; } })();
+}
+async function authCall(method, path, body, jwt){
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/${path}`, { method, cache: 'no-store',
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${jwt || SUPABASE_KEY}`, 'Content-Type': 'application/json', 'X-Supabase-Api-Version': '2024-01-01' },
+    body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await res.text(); let data = null; try { data = text ? JSON.parse(text) : null; } catch {}
+  if (!res.ok) { const e = new Error((data && (data.message || data.msg)) || `Error ${res.status}`); e.code = (data && (data.error_code || data.code)) || res.status; throw e; }
+  return data;
+}
+async function authJwt(){
+  const { data, error } = await db.auth.getSession(); if (error) throw error;
+  if (!data.session) throw new Error('La sesión caducó. Vuelve a iniciar sesión.');
+  return data.session.access_token;
+}
+const b64uToBuf = t => { const b = atob(t.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)).buffer; };
+const bufToB64u = b => { let t = ''; new Uint8Array(b).forEach(c => { t += String.fromCharCode(c); }); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const credList = l => (l || []).map(c => ({ ...c, type: c.type || 'public-key', id: b64uToBuf(c.id) }));
+function credToJSON(c){
+  const x = c.response, response = { clientDataJSON: bufToB64u(x.clientDataJSON) };
+  if (x.attestationObject) { response.attestationObject = bufToB64u(x.attestationObject); if (x.getTransports) response.transports = x.getTransports(); }
+  else { response.authenticatorData = bufToB64u(x.authenticatorData); response.signature = bufToB64u(x.signature); if (x.userHandle) response.userHandle = bufToB64u(x.userHandle); }
+  return { id: c.id, rawId: c.id, type: 'public-key', response, clientExtensionResults: c.getClientExtensionResults(), authenticatorAttachment: c.authenticatorAttachment || undefined };
+}
+function faceErrorText(err){
+  const code = err && (err.code || ''), name = err && err.name;
+  if (name === 'NotAllowedError' || name === 'AbortError') return `No se completó. Inténtalo otra vez${APP_STARTED ? '.' : ' o usa tu contraseña.'}`;
+  if (name === 'SecurityError') return 'La dirección de la app no coincide con la configurada en Supabase (Authentication → Passkeys).';
+  if (code === 'passkey_disabled') return 'Esta opción está apagada en Supabase. Entra con tu contraseña.';
+  if (code === 'webauthn_credential_not_found') return `Esta llave ya no está activa. Entra con tu contraseña y activa ${faceName()} de nuevo en Configuración.`;
+  if (code === 'webauthn_challenge_expired' || code === 'webauthn_challenge_not_found') return 'Pasó demasiado tiempo. Inténtalo otra vez.';
+  if (code === 'too_many_passkeys') return 'Hay demasiadas llaves activas. Quita alguna que ya no uses.';
+  if (/failed to fetch|load failed|network/i.test((err && err.message) || '')) return 'No hay conexión con el servidor. Revisa tu internet.';
+  return `No se pudo usar ${faceName()}${code ? ` (${code})` : ''}. ${APP_STARTED ? 'Inténtalo de nuevo.' : 'Entra con tu contraseña.'}`;
+}
+function faceLoginError(msg){ const e = $('loginFaceError'); e.textContent = msg; e.hidden = !msg; }
+async function showFaceLogin(){
+  document.querySelectorAll('.face-enter').forEach(e => { e.textContent = `Entrar con ${faceName()}`; });
+  $('loginFace').hidden = !(faceSet() && await faceDevice());
+  return !$('loginFace').hidden;
+}
+async function doFaceLogin(btn){
+  if (APP_STARTED || btn.disabled) return;
+  if (!isOnline()) { faceLoginError('Sin conexión a internet. Conéctate para iniciar sesión.'); return; }
+  faceLoginError(''); showLoginError('');
+  const pass = $('loginBtn'); btn.disabled = pass.disabled = true; btn.classList.add('is-loading');
+  try {
+    const { challenge_id, options } = await authCall('POST', 'passkeys/authentication/options', {});
+    const cred = await navigator.credentials.get({ publicKey: { ...options, challenge: b64uToBuf(options.challenge), allowCredentials: credList(options.allowCredentials), userVerification: 'required' } });
+    const s = await authCall('POST', 'passkeys/authentication/verify', { challenge_id, credential: credToJSON(cred) });
+    const { data, error } = await db.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token });
+    if (error) throw error;
+    $('loginPassword').value = '';
+    safeSet(SESSION_DAY_KEY, sessionDay());
+    await startApp(data.session);
+  } catch (err) {
+    console.warn('Face ID', err);
+    faceLoginError(faceErrorText(err));
+    if (err && err.code === 'webauthn_credential_not_found') safeRemove(FACE_KEY);
+  } finally { btn.disabled = pass.disabled = false; btn.classList.remove('is-loading'); }
+}
+async function loadFaceCard(){
+  const card = $('faceCard'); if (!await faceDevice()) { card.hidden = true; return; }
+  const on = (await authCall('GET', 'settings')).passkeys_enabled === true;
+  card.hidden = !on; if (!on) return;
+  await showFaceLogin();
+  const keys = await authCall('GET', 'passkeys', undefined, await authJwt()) || [];
+  let mine = faceSet();
+  // Si la llave de este dispositivo se quitó desde otro, aquí también deja de ofrecerse.
+  if (mine && !(mine.id ? keys.some(k => k.id === mine.id) : keys.length)) { safeRemove(FACE_KEY); mine = null; }
+  $('faceState').innerHTML = mine ? '<span class="pill st-paid">Activado</span> en este dispositivo.' : '<span class="pill st-unpaid">Sin activar</span> en este dispositivo.';
+  $('faceEnableBtn').hidden = !!mine; $('faceEnableLabel').textContent = `Activar ${isIOS() ? 'Face ID' : 'huella o rostro'}`;
+  $('faceKeys').innerHTML = keys.map(k => `<div class="face-key"><span>${esc(k.friendly_name || 'Llave de acceso')}${mine && mine.id === k.id ? ' <b>(este dispositivo)</b>' : ''}<br><span class="hint">Activada el ${esc(fmtDate(localDateOf(k.created_at)))}</span></span><button class="btn btn-sm btn-danger-outline" data-action="face-remove" data-id="${esc(k.id)}">Quitar</button></div>`).join('');
+  $('faceHint').textContent = `Entras una vez al día con ${faceName()} en lugar de la contraseña. La contraseña sigue sirviendo siempre. Si pierdes un dispositivo, quita aquí su llave.`;
+}
+async function enableFace(btn){
+  if (btn.disabled) return;
+  if (!isOnline()) { offlineBlocked(); return; }
+  btn.disabled = true; btn.classList.add('is-loading');
+  let done = false;
+  try {
+    const jwt = await authJwt();
+    const { challenge_id, options } = await authCall('POST', 'passkeys/registration/options', {}, jwt);
+    const cred = await navigator.credentials.create({ publicKey: { ...options, challenge: b64uToBuf(options.challenge), user: { ...options.user, id: b64uToBuf(options.user.id) }, excludeCredentials: credList(options.excludeCredentials),
+      authenticatorSelection: { ...options.authenticatorSelection, authenticatorAttachment: 'platform', residentKey: 'required', requireResidentKey: true, userVerification: 'required' } } });
+    const key = await authCall('POST', 'passkeys/registration/verify', { challenge_id, credential: credToJSON(cred) }, jwt);
+    safeSet(FACE_KEY, JSON.stringify({ id: key.id })); done = true;
+  } catch (err) {
+    // La llave ya existe aquí (por ejemplo, llegó por iCloud desde otro dispositivo): solo falta usarla.
+    if (err && (err.name === 'InvalidStateError' || err.code === 'webauthn_credential_exists')) { safeSet(FACE_KEY, JSON.stringify({ id: null })); done = true; }
+    else { console.warn('Face ID', err); toast(faceErrorText(err), 'error', 7000); }
+  } finally { btn.disabled = false; btn.classList.remove('is-loading'); }
+  if (done) { toast(`Listo: mañana entrarás con ${faceName()}`, 'success', 5000); await loadFaceCard().catch(err => console.warn(err)); }
+}
+async function removeFace(btn){
+  const id = btn.dataset.id;
+  if (!await uiConfirm({ title: 'Quitar llave', message: 'Ese dispositivo volverá a entrar con correo y contraseña.\nPodrás activarla de nuevo cuando quieras.', confirmText: 'Quitar' })) return;
+  await withBusy(btn, async () => {
+    await authCall('DELETE', `passkeys/${encodeURIComponent(id)}`, undefined, await authJwt());
+    const mine = faceSet(); if (mine && mine.id === id) safeRemove(FACE_KEY);
+    toast('Llave quitada', 'success'); await loadFaceCard();
+  });
+}
 async function logout(){
   if (!await uiConfirm({ title: 'Cerrar sesión', message: '¿Deseas cerrar la sesión?', confirmText: 'Cerrar sesión' })) return;
   // Solo este dispositivo; se olvida aquí aunque no haya internet.
@@ -1951,7 +2078,7 @@ function showPanel(p){
   if (p === 'sales' && !loaded.sales) { loaded.sales = true; renderSaleSearch(); renderCart(); loadSales().catch(err => handleError(err, 'Ventas')); }
   if (p === 'repo' && !loaded.repo) { loaded.repo = true; loadRepo().catch(err => handleError(err, 'Productos por comprar')); loadRepoHistory().catch(err => handleError(err, 'Historial')); }
   if (p === 'order') loadOrder().catch(err => handleError(err, 'Enviar pedido'));
-  if (p === 'config') loadAutoBackups().catch(err => console.warn(err));
+  if (p === 'config') { loadAutoBackups().catch(err => console.warn(err)); loadFaceCard().catch(err => console.warn(err)); }
   if (p === 'cash') loadCash().catch(err => handleError(err, 'Cuadre de caja'));
   if (p === 'report') loadTechReportSelector();
   if (p === 'debt') { renderPendingTasks(); renderDebts(); }
@@ -5386,6 +5513,9 @@ const ACTIONS = {
   'nav': el => showPanel(el.dataset.panel),
   'toggle-nav': () => document.body.classList.toggle('nav-open'),
   'logout': () => logout(),
+  'face-login': el => doFaceLogin(el),
+  'face-enable': el => enableFace(el),
+  'face-remove': el => removeFace(el),
   'toggle-theme': () => toggleTheme(),
   'prev-month': () => changeMonth(-1),
   'next-month': () => changeMonth(1),
@@ -5606,7 +5736,7 @@ function bindUI(){
    El Service Worker (sw.js) solo guarda los archivos públicos de la app.
    Nunca guarda el inicio de sesión ni las respuestas de Supabase.
    ===================================================================== */
-const APP_VERSION = '2026.12.29-1';   // igual que VERSION en sw.js
+const APP_VERSION = '2026.12.29-2';   // igual que VERSION en sw.js
 let CASH_UNSAVED = false;
 let PWA_REG = null, PWA_PROMPT = null, PWA_RELOADING = false, PWA_UPDATING = false, PWA_LEAVING = false;
 // Acciones que no guardan nada (navegar, abrir ventanas, ordenar…): se permiten sin conexión.
@@ -5614,7 +5744,7 @@ const OFFLINE_OK = new Set(['nav', 'toggle-nav', 'toggle-theme', 'prev-month', '
   'add-task-for-day', 'quick-type', 'cal-filter', 'serv-filter', 'edit-add-tech', 'edit-remove-tech', 'toggle-tech', 'unselect-tech',
   'comp-add-serv', 'comp-add-prod', 'comp-remove', 'comp-use-total', 'comp-sold-toggle', 'cart-remove', 'clear-cart', 'cancel-correction',
   'repo-range', 'ask-ok', 'ask-cancel', 'ask-alt', 'sr-task', 'sr-product', 'sr-debtor', 'sr-client', 'client-history', 'client-open-task',
-  'client-schedule', 'debtor-open', 'cli-pick', 'cli-unlink', 'sort-reset', 'th-sort', 'page-more', 'page-all', 'logout',
+  'client-schedule', 'debtor-open', 'cli-pick', 'cli-unlink', 'sort-reset', 'th-sort', 'page-more', 'page-all', 'logout', 'face-login',
   'pwa-install', 'pwa-check-update', 'pwa-apply-update', 'pwa-later', 'pwa-ios-dismiss', 'reset-logo', 'pick-logo',
   'edit-task', 'pay-task', 'edit-product', 'edit-service', 'edit-debtor', 'client-edit', 'cash-open', 'cart-add',
   'order-toggle-all', 'order-copy', 'export-inventory', 'export-tasks']);
@@ -5729,8 +5859,9 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('visibilitychange', checkSessionDay);
   // Si se cierra la sesión en otra pestaña, esta también se cierra.
   window.addEventListener('storage', e => { if (e.key === SESSION_KEY && e.newValue === null && APP_STARTED) location.reload(); });
+  const face = showFaceLogin();
   if (hasDaySession()) resumeSession();
-  else setTimeout(() => $('loginEmail').focus(), 100);
+  else face.then(on => { if (!on) setTimeout(() => $('loginEmail').focus(), 100); });
 });
 </script>
 <div class="pwa-bar" id="offlineBar" role="alert" hidden><svg class="icon"><use href="#i-alert"/></svg><span><b>Sin conexión a internet.</b> No se pueden cargar ni guardar datos. Los cambios no se confirmarán hasta que vuelva la conexión.</span></div>
