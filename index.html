@@ -973,11 +973,11 @@ tr.is-current td{background:var(--accent-soft)}
         <!-- ================= VENTAS ================= -->
         <section id="panel-sales" class="panel" aria-labelledby="h-sales">
           <div class="page-head">
-            <div><h2 id="h-sales">Ventas del local</h2><p>Cada venta descuenta el inventario y se añade a «Productos por comprar».</p></div>
+            <div><h2 id="h-sales">Ventas del local</h2><p>Los productos se descuentan del inventario y pasan a «Productos por comprar». Los servicios solo suman al total.</p></div>
           </div>
           <div class="card" id="invoiceCard">
             <div class="card-head"><h3><svg class="icon"><use href="#i-upload"/></svg>Subir factura de Ecuafact</h3></div>
-            <p class="hint" style="margin:-6px 0 10px">Elige el PDF de una factura de venta y la app la lee sola: productos, cantidades, cliente y total. Tú solo revisas y confirmas.</p>
+            <p class="hint" style="margin:-6px 0 10px">Elige el PDF de una factura de venta y la app la lee sola: productos, servicios, cantidades, cliente y total. Tú solo revisas y confirmas.</p>
             <button class="btn" data-action="pick-invoice"><svg class="icon"><use href="#i-upload"/></svg>Elegir factura (PDF)</button>
             <input id="invoiceFile" type="file" accept="application/pdf,.pdf" hidden>
             <div id="invoiceBox" hidden></div>
@@ -991,12 +991,12 @@ tr.is-current td{background:var(--accent-soft)}
                 <div class="banner-actions"><button class="btn btn-secondary btn-sm" data-action="cancel-correction">Cancelar corrección</button></div>
               </div>
               <div class="field">
-                <label for="saleSearch">Buscar producto (nombre o código)</label>
+                <label for="saleSearch">Buscar producto o servicio</label>
                 <input id="saleSearch" type="search" placeholder="Ej. capacitor, CAP-35…" autocomplete="off">
               </div>
               <div id="saleResults" class="prod-results"></div>
 
-              <div class="label" style="margin:16px 0 6px">Productos de esta venta</div>
+              <div class="label" style="margin:16px 0 6px">Productos y servicios de esta venta</div>
               <div class="table-wrap" style="max-height:none">
                 <table class="data rtable" id="cartTable">
                   <thead><tr><th>Producto</th><th class="num">Disponible</th><th>Cantidad</th><th>Precio</th><th class="num">Total</th><th></th></tr></thead>
@@ -1729,7 +1729,7 @@ let cashSaveTimer = null;
 let APP_STARTED = false;
 let CURRENT_USER = null;
 let lastFullRefresh = Date.now();
-const FEATURES = { taskExtra: true, ventas: true, deudores: true, caja: true, trabajos: false, prodExtra: false, clientes: false, pedido: false, proformas: false };
+const FEATURES = { taskExtra: true, ventas: true, deudores: true, caja: true, trabajos: false, prodExtra: false, clientes: false, pedido: false, proformas: false, ventaServicios: false };
 const loaded = { sales: false, repo: false, orderData: false, pro: false };
 
 /* ---------- utilidades ---------- */
@@ -2198,7 +2198,8 @@ async function detectSchema(){
     ['clientes', () => db.from('clientes').select('id').limit(1)],
     ['clientesCols', () => db.from('tasks').select('cliente_id').limit(1)],
     ['pedido', () => db.from('pedido_extras').select('id').limit(1)],
-    ['proformas', () => db.from('proformas').select('id').limit(1)]
+    ['proformas', () => db.from('proformas').select('id').limit(1)],
+    ['ventaServicios', () => db.from('ventas_detalle').select('es_servicio').limit(1)]
   ];
   const results = await Promise.all(checks.map(([, fn]) => fn().then(r => r, e => ({ error: e }))));
   results.forEach((r, i) => {
@@ -2221,6 +2222,7 @@ async function detectSchema(){
   if (FEATURES.deudores && !FEATURES.clientes) missing.push('clientes con teléfono (ejecuta actualizacion_v3_clientes.sql)');
   if (FEATURES.clientes && !FEATURES.pedido) missing.push('enviar pedido por WhatsApp (ejecuta actualizacion_v4_pedido.sql)');
   if (FEATURES.pedido && !FEATURES.proformas) missing.push('proformas (ejecuta actualizacion_v6_proformas.sql)');
+  if (FEATURES.pedido && !FEATURES.ventaServicios) missing.push('servicios dentro de una venta (ejecuta actualizacion_v7_servicios_venta.sql)');
   $('schemaBanner').hidden = missing.length === 0;
   $('schemaBannerText').textContent = missing.length ? `Pendiente: ${missing.join('; ')}.` : '';
 }
@@ -2928,7 +2930,7 @@ async function renderSold(c){
     try {
       const rows = await q(db.from('ventas').select('*, ventas_detalle(*)').eq('estado', 'activa').gte('fecha', addDaysISO(todayISO(), -120)).order('fecha', { ascending: false }).limit(400));
       c.sold = [];
-      rows.filter(v => v.metodo_pago !== 'trabajo' && !v.tarea_id).forEach(v => (v.ventas_detalle || []).forEach(d => c.sold.push({ ...d, venta: v })));
+      rows.filter(v => v.metodo_pago !== 'trabajo' && !v.tarea_id).forEach(v => (v.ventas_detalle || []).filter(d => !d.es_servicio).forEach(d => c.sold.push({ ...d, venta: v })));
     } catch (err) { el.innerHTML = '<div class="hint">No se pudieron cargar las ventas.</div>'; handleError(err); return; }
   }
   const linked = new Set();
@@ -3761,10 +3763,11 @@ function renderSaleSearch(){
   const box = $('saleResults');
   if (!FEATURES.ventas) { box.innerHTML = '<div class="banner warn">' + icon('alert') + '<div>Para registrar ventas, primero ejecuta <code>actualizacion_supabase.sql</code> en Supabase.</div></div>'; return; }
   const f = norm($('saleSearch').value);
-  if (!f) { box.innerHTML = '<div class="hint">Escribe para buscar en el inventario.</div>'; return; }
+  if (!f) { box.innerHTML = '<div class="hint">Escribe para buscar en el inventario y en los servicios.</div>'; return; }
   const list = PRODUCTS.filter(p => norm(p.code).includes(f) || norm(p.name).includes(f)).slice(0, 30);
-  if (!list.length) { box.innerHTML = '<div class="hint">Ningún producto coincide.</div>'; return; }
-  box.innerHTML = list.map(p => {
+  const serv = FEATURES.ventaServicios ? SERVICES.filter(x => x.activo && norm(x.nombre).includes(f)) : [];
+  if (!list.length && !serv.length) { box.innerHTML = '<div class="hint">Ningún producto ni servicio coincide.</div>'; return; }
+  box.innerHTML = serv.map(x => `<button class="prod-opt" data-action="cart-add-serv" data-id="${esc(x.id)}"><span><b>${esc(x.nombre)}</b><small>Servicio · ${formatMoney(x.precio)}</small></span></button>`).join('') + list.map(p => {
     const avail = availableFor(p.id);
     return `<button class="prod-opt" data-action="cart-add" data-id="${esc(p.id)}" ${avail <= 0 ? 'disabled' : ''}>
       <span><b>${esc(p.name)}</b><small>${esc(p.code)} · ${formatMoney(p.price)}</small></span>
@@ -3782,23 +3785,31 @@ function addToCart(pid){
   $('saleSearch').value = ''; renderSaleSearch();
   renderCart();
 }
+// Servicio dentro de la venta: suma al total y no toca el inventario.
+const serviceRow = (name, code, cantidad, precio, inv) => ({ pid: null, serv: true, code: code || '', name, cantidad, precio, inv });
+function addServiceToCart(id){
+  const x = SERVICES.find(v => sameId(v.id, id)); if (!x) return;
+  const line = CART.find(i => i.serv && i.inv === undefined && i.name === x.nombre);
+  if (line) line.cantidad = num(line.cantidad) + 1; else CART.push(serviceRow(x.nombre, '', 1, x.precio));
+  $('saleSearch').value = ''; renderSaleSearch(); renderCart();
+}
 function cartIssues(){
   const issues = {}; const totals = {};
   CART.forEach((it, i) => {
     const c = num(it.cantidad), pr = Number(it.precio);
     if (!(c > 0)) issues[i] = 'Cantidad inválida';
     else if (!(pr >= 0) || it.precio === '') issues[i] = 'Precio inválido';
-    totals[it.pid] = (totals[it.pid] || 0) + (c > 0 ? c : 0);
+    if (!it.serv) totals[it.pid] = (totals[it.pid] || 0) + (c > 0 ? c : 0);
   });
-  CART.forEach((it, i) => { if (!issues[i] && totals[it.pid] > availableFor(it.pid)) issues[i] = `Solo hay ${fmtQty(availableFor(it.pid))} disponibles`; });
+  CART.forEach((it, i) => { if (!issues[i] && !it.serv && totals[it.pid] > availableFor(it.pid)) issues[i] = `Solo hay ${fmtQty(availableFor(it.pid))} disponibles`; });
   return issues;
 }
 function renderCart(){
   const tbody = document.querySelector('#cartTable tbody');
-  if (!CART.length) { tbody.innerHTML = '<tr><td colspan="6" class="empty" data-label="">Busca y toca un producto para añadirlo.</td></tr>'; }
+  if (!CART.length) { tbody.innerHTML = '<tr><td colspan="6" class="empty" data-label="">Busca y toca un producto o servicio para añadirlo.</td></tr>'; }
   else tbody.innerHTML = CART.map((it, i) => `<tr data-row="${i}">
-      <td data-label="Producto"><b>${esc(it.name)}</b><div class="hint">${esc(it.code)}</div><div class="line-error" data-err="${i}"></div></td>
-      <td data-label="Disponible" class="num">${fmtQty(availableFor(it.pid))}</td>
+      <td data-label="Producto"><b>${esc(it.name)}</b><div class="hint">${it.serv ? 'Servicio' : esc(it.code)}</div><div class="line-error" data-err="${i}"></div></td>
+      <td data-label="Disponible" class="num">${it.serv ? '—' : fmtQty(availableFor(it.pid))}</td>
       <td data-label="Cantidad"><input class="cart-input" type="number" min="0" step="any" inputmode="decimal" data-cart="cantidad" data-i="${i}" value="${esc(it.cantidad)}" aria-label="Cantidad"></td>
       <td data-label="Precio"><input class="cart-input" type="number" min="0" step="0.01" inputmode="decimal" data-cart="precio" data-i="${i}" value="${esc(it.precio)}" aria-label="Precio"></td>
       <td data-label="Total" class="num" data-line="${i}"></td>
@@ -3816,15 +3827,17 @@ function updateCartTotals(){
     document.querySelectorAll(`[data-i="${i}"][data-cart]`).forEach(inp => inp.classList.toggle('invalid', !!issues[i]));
   });
   $('cartTotal').textContent = formatMoney(total);
+  const it = $('invSaleTotal');
+  if (it) { const diff = SALE_INVOICE && !invoicePending().length && cents(total) !== SALE_INVOICE.total; it.innerHTML = `Se registrará por <b>${formatMoney(total)}</b>${diff ? ` <span class="line-error">La factura es de ${formatMoney(SALE_INVOICE.total / 100)}.</span>` : ''}`; }
   $('confirmSaleBtn').disabled = !CART.length || Object.keys(issues).length > 0 || !FEATURES.ventas;
 }
 // Tras una corrección o una factura, la siguiente venta empieza con la fecha de hoy y en efectivo.
 function resetSaleDefaults(){ $('saleDate').value = todayISO(); $('saleMethod').selectedIndex = 0; }
-function clearCart(){ if (SALE_INVOICE) { $('saleNote').value = ''; $('saleClient').value = ''; resetClientPicker('sale'); resetSaleDefaults(); } dropInvoice(); CART = []; SALE_REQ = uuid(); renderCart(); renderSaleSearch(); }
+function clearCart(){ if (SALE_INVOICE && EDITING_SALE) { cancelCorrection(); return; } if (SALE_INVOICE) { $('saleNote').value = ''; $('saleClient').value = ''; resetClientPicker('sale'); resetSaleDefaults(); } dropInvoice(); CART = []; SALE_REQ = uuid(); renderCart(); renderSaleSearch(); }
 async function confirmSale(btn){
   if (!FEATURES.ventas) return;
   if (!CART.length) { toast('La venta está vacía', 'warn'); return; }
-  if (invoicePending().length) { toast('Elige el producto de cada línea de la factura', 'warn'); $('invoiceCard').scrollIntoView({ behavior: 'smooth' }); return; }
+  if (invoicePending().length) { toast('Falta indicar qué es cada línea de la factura', 'warn'); $('invoiceCard').scrollIntoView({ behavior: 'smooth' }); return; }
   const issues = cartIssues();
   if (Object.keys(issues).length) { toast('Revisa las cantidades y precios marcados en rojo', 'warn'); return; }
   const fecha = $('saleDate').value;
@@ -3844,7 +3857,7 @@ async function confirmSale(btn){
       p_request_id: SALE_REQ,
       p_fecha: fecha,
       p_metodo_pago: method,
-      p_items: CART.map(it => ({ producto_id: it.pid, cantidad: num(it.cantidad), precio: num(it.precio) })),
+      p_items: CART.map(it => it.serv ? { servicio: it.name, codigo: it.code, cantidad: num(it.cantidad), precio: num(it.precio) } : { producto_id: it.pid, cantidad: num(it.cantidad), precio: num(it.precio) }),
       p_nota: nota || null,
       p_reemplaza_venta_id: EDITING_SALE ? EDITING_SALE.id : null
     }));
@@ -3909,7 +3922,7 @@ function renderSales(){
     return lines.map((d, i) => `<tr class="${voided ? 'is-void' : ''}">
         <td data-label="Fecha" class="nowrap">${fmtDate(v.fecha)}</td>
         <td data-label="Hora" class="nowrap">${timeOf(v.created_at)}</td>
-        <td data-label="Producto"><b>${esc(d.producto_nombre || '')}</b><div class="hint">${esc(d.producto_codigo || '')} · ${isJob ? `Salida #${esc(v.id)} · Trabajo #${esc(v.tarea_id || '')}` : `Venta #${esc(v.id)}`}${v.reemplaza_venta_id ? ` (corrige #${esc(v.reemplaza_venta_id)})` : ''}</div>${v.nota && i === 0 ? `<div class="hint">${esc(v.nota)}</div>` : ''}${vc && i === 0 ? `<div class="hint">Cliente: <a href="#" data-action="client-history" data-id="${esc(vc.id)}">${esc(vc.nombre)}</a>${vc.telefono ? ' · ' + esc(vc.telefono) : ''}</div>` : ''}</td>
+        <td data-label="Producto"><b>${esc(d.producto_nombre || '')}</b><div class="hint">${d.es_servicio ? 'Servicio' : esc(d.producto_codigo || '')} · ${isJob ? `Salida #${esc(v.id)} · Trabajo #${esc(v.tarea_id || '')}` : `Venta #${esc(v.id)}`}${v.reemplaza_venta_id ? ` (corrige #${esc(v.reemplaza_venta_id)})` : ''}</div>${v.nota && i === 0 ? `<div class="hint">${esc(v.nota)}</div>` : ''}${vc && i === 0 ? `<div class="hint">Cliente: <a href="#" data-action="client-history" data-id="${esc(vc.id)}">${esc(vc.nombre)}</a>${vc.telefono ? ' · ' + esc(vc.telefono) : ''}</div>` : ''}</td>
         <td data-label="Cantidad" class="num">${fmtQty(d.cantidad)}</td>
         <td data-label="Precio" class="num">${formatMoney(d.precio)}</td>
         <td data-label="Total" class="num">${formatMoney(d.total)}</td>
@@ -3937,13 +3950,13 @@ async function voidSale(id){
 function correctSale(id){
   const v = SALES.find(x => sameId(x.id, id)); if (!v || v.estado !== 'activa') return;
   const lines = v.ventas_detalle || [];
-  if (lines.some(d => d.producto_id == null || !PRODUCTS.find(p => sameId(p.id, d.producto_id)))) {
+  if (lines.some(d => !d.es_servicio && (d.producto_id == null || !PRODUCTS.find(p => sameId(p.id, d.producto_id))))) {
     uiAlert('Esta venta incluye un producto que ya no existe en el inventario. Puedes anularla y registrar una nueva.');
     return;
   }
   dropInvoice();
   EDITING_SALE = v;
-  CART = lines.map(d => { const p = PRODUCTS.find(x => sameId(x.id, d.producto_id)); return { pid: p.id, code: p.code, name: p.name, cantidad: num(d.cantidad), precio: num(d.precio) }; });
+  CART = lines.slice().sort((a, b) => num(a.id) - num(b.id)).map(d => { if (d.es_servicio) return serviceRow(d.producto_nombre || 'Servicio', d.producto_codigo, num(d.cantidad), num(d.precio)); const p = PRODUCTS.find(x => sameId(x.id, d.producto_id)); return { pid: p.id, code: p.code, name: p.name, cantidad: num(d.cantidad), precio: num(d.precio) }; });
   SALE_REQ = uuid();
   $('saleDate').value = v.fecha;
   $('saleMethod').value = v.metodo_pago;
@@ -3965,7 +3978,8 @@ function cancelCorrection(){ dropInvoice(); EDITING_SALE = null; CART = []; SALE
    FACTURA PDF DE ECUAFACT → VENTA
    El PDF se lee en este dispositivo (no se sube a ningún sitio). Con él se prepara la venta en
    «Nueva venta» y se registra con la misma función de siempre: descuenta el inventario, queda en
-   el historial, suma en la caja y aparece en «Productos por comprar».
+   el historial, suma en la caja y aparece en «Productos por comprar». Los servicios entran en la
+   misma venta sin tocar el inventario: la venta vale lo mismo que la factura.
    ===================================================================== */
 let SALE_INVOICE = null;   // factura leída: datos, líneas y a qué producto corresponde cada una
 let PDFJS = null;
@@ -4157,19 +4171,21 @@ function invoiceSameJobs(inv){
 }
 // El precio de venta admite 2 decimales: si no divide exacto, se reparte en dos precios para que el total sea el de la factura.
 function invoiceCartRows(l, i){
-  const p = prodById(l.pid); if (!p) return [];
-  const row = (cantidad, c) => ({ pid: p.id, code: p.code, name: p.name, cantidad, precio: c / 100, inv: i });
+  const p = l.skip ? null : prodById(l.pid); if (!p && !(l.skip && FEATURES.ventaServicios)) return [];
+  const row = (cantidad, c) => p ? { pid: p.id, code: p.code, name: p.name, cantidad, precio: c / 100, inv: i } : serviceRow(l.desc, l.code, cantidad, c / 100, i);
+  // un servicio con cantidad decimal (2,5 horas) va como una sola línea, para que el importe sea exacto
+  if (!p && !Number.isInteger(l.qty)) return [serviceRow(`${l.desc} (${fmtQty(l.qty)})`, l.code, 1, l.gross / 100, i)];
   if (!Number.isInteger(l.qty)) return [row(l.qty, Math.round(l.gross / l.qty))];
   const base = Math.floor(l.gross / l.qty), extra = l.gross - base * l.qty;
   return extra ? [row(l.qty - extra, base), row(extra, base + 1)] : [row(l.qty, base)];
 }
 async function findInvoiceSale(numero){
   const tag = 'Factura ' + numero;
-  const rows = await q(db.from('ventas').select('id,estado,fecha,nota').ilike('nota', `%${tag}%`));
+  const rows = await q(db.from('ventas').select('id,estado,fecha,total').ilike('nota', `%${tag}%`));
   let active = rows.find(v => v.estado === 'activa'), ids = rows.map(v => v.id);
   // si una venta de esta factura se corrigió y se borró la nota, la corrección también cuenta
   for (let n = 0; !active && ids.length && n < 10; n++) {
-    const next = await q(db.from('ventas').select('id,estado,fecha').in('reemplaza_venta_id', ids));
+    const next = await q(db.from('ventas').select('id,estado,fecha,total').in('reemplaza_venta_id', ids));
     active = next.find(v => v.estado === 'activa'); ids = next.map(v => v.id);
   }
   return { active, voided: rows.length };
@@ -4194,13 +4210,20 @@ async function openInvoice(e){
       }
       await Promise.all([cargarInventario(), loadInvoiceMemory()]);
       const prev = await findInvoiceSale(inv.numero);
-      if (prev.active) { await uiAlert(`La factura ${inv.numero} ya está registrada como venta #${prev.active.id} (${fmtDate(prev.active.fecha)}). No se añadió otra vez.`); return; }
+      // Registrada por menos que la factura (antes los servicios se quedaban fuera): se ofrece completarla.
+      let fix = null;
+      if (prev.active && FEATURES.ventaServicios && cents(num(prev.active.total)) < inv.total) {
+        if (!await uiConfirm({ title: 'Esta factura está registrada incompleta', message: `Factura ${inv.numero} · venta #${prev.active.id} (${fmtDate(prev.active.fecha)})\n\nRegistrada por: ${formatMoney(prev.active.total)}\nTotal de la factura: ${formatMoney(inv.total / 100)}\n\n¿Quieres completarla? Revisas las líneas y, al confirmar, la nueva venta reemplaza a la anterior. No se cuenta dos veces ni se vuelve a descontar el inventario.`, confirmText: 'Completar venta' })) return;
+        fix = (await q(db.from('ventas').select('*, ventas_detalle(*)').eq('id', prev.active.id).eq('estado', 'activa')))[0];
+        if (!fix) { await uiAlert('Esa venta acaba de cambiar en otro dispositivo. Vuelve a subir la factura.'); return; }
+      }
+      if (prev.active && !fix) { await uiAlert(`La factura ${inv.numero} ya está registrada como venta #${prev.active.id} (${fmtDate(prev.active.fecha)}). No se añadió otra vez.`); return; }
       // Identificador fijo por factura: aunque se suba en dos dispositivos a la vez, solo se registra una venta.
       const hex = inv.ruc + inv.clave.slice(24, 39) + String(prev.voided).padStart(4, '0');
       clearCart();
       SALE_REQ = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-');
       inv.lines.forEach(l => { l.pid = matchInvoiceLine(l); });
-      SALE_INVOICE = inv;
+      SALE_INVOICE = inv; EDITING_SALE = fix;
       CART = inv.lines.flatMap(invoiceCartRows);
       $('saleDate').value = inv.fecha;
       if (inv.metodo) $('saleMethod').value = inv.metodo;
@@ -4210,6 +4233,11 @@ async function openInvoice(e){
         const c = FEATURES.clientes && inv.clienteId ? CLIENTS.filter(x => x.identificacion.replace(/\D/g, '') === inv.clienteId.replace(/\D/g, '')) : [];
         if (c.length === 1) pickClient('sale', c[0].id);
         else { $('saleClient').value = inv.cliente; $('salePhone').value = inv.telefono; }
+      }
+      if (fix) {   // se conserva lo que ya tenía la venta
+        $('saleDate').value = fix.fecha; $('saleMethod').value = fix.metodo_pago; $('saleNote').value = fix.nota || 'Factura ' + inv.numero;
+        if (clientById(fix.cliente_id)) pickClient('sale', fix.cliente_id);
+        updateCorrectionUI();
       }
       renderCart(); renderSaleSearch(); renderInvoice();
       $('invoiceCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -4230,8 +4258,8 @@ function invoiceJobWarnings(inv){
 function renderInvoice(){
   const box = $('invoiceBox'), inv = SALE_INVOICE;
   box.hidden = !inv; if (!inv) { box.innerHTML = ''; return; }
-  const jobs = invoiceJobWarnings(inv), skipped = inv.lines.filter(l => l.skip).reduce((a, l) => a + l.gross, 0), pend = invoicePending();
-  const same = invoiceSameJobs(inv), none = !pend.length && inv.lines.every(l => l.skip);
+  const jobs = invoiceJobWarnings(inv), full = FEATURES.ventaServicios, skipped = full ? 0 : inv.lines.filter(l => l.skip).reduce((a, l) => a + l.gross, 0), pend = invoicePending();
+  const same = invoiceSameJobs(inv), none = !full && !pend.length && inv.lines.every(l => l.skip);
   const need = new Map(); inv.lines.forEach(l => { if (!l.skip && l.pid != null) need.set(idKey(l.pid), (need.get(idKey(l.pid)) || 0) + l.qty); });
   box.innerHTML = `
     <div class="cal-stats" style="margin:12px 0">
@@ -4243,15 +4271,16 @@ function renderInvoice(){
     ${inv.lines.map((l, i) => {
       const p = prodById(l.pid), short = p && !l.skip && need.get(idKey(p.id)) > availableFor(p.id);
       const frac = p && !l.skip && !Number.isInteger(l.qty);
-      const state = frac ? '<span class="pill st-unpaid">Cantidad con decimales</span>' : l.skip ? '<span class="pill">No se descuenta</span>' : !p ? '<span class="pill st-unpaid">Elige el producto</span>' : short ? '<span class="pill st-unpaid">Falta stock</span>' : '<span class="pill st-paid">Encontrado</span>';
+      const state = frac ? '<span class="pill st-unpaid">Cantidad con decimales</span>' : l.skip ? (full ? '<span class="pill st-paid">Servicio</span>' : '<span class="pill">No se descuenta</span>') : !p ? '<span class="pill st-unpaid">Elige el producto</span>' : short ? '<span class="pill st-unpaid">Falta stock</span>' : '<span class="pill st-paid">Encontrado</span>';
       return `<div class="inv-line">
         <div class="inv-line-top"><div><b>${fmtQty(l.qty)} × ${esc(l.desc)}</b><div class="hint">Código ${esc(l.code || '—')} · ${formatMoney(l.gross / 100)} con IVA</div></div>${state}</div>
+        ${l.skip && full ? '<div class="hint">Suma en la venta y no toca el inventario.</div>' : ''}
         ${p && !l.skip ? `<div class="hint">En tu inventario: ${esc(p.name)} · ${fmtQty(availableFor(p.id))} disponibles</div>` : ''}
         ${frac ? `<div class="line-error">Tu inventario cuenta unidades enteras y aquí son ${fmtQty(l.qty)}. Pulsa «Cambiar» y márcalo como que no es de tu inventario, o corrige la cantidad abajo, en «Nueva venta».</div>` : ''}
         ${short ? `<div class="line-error">Hacen falta ${fmtQty(need.get(idKey(p.id)))}. Corrige la cantidad si en el local sí las tienes.</div><button class="btn btn-sm btn-secondary" data-action="edit-product" data-id="${esc(p.id)}">${icon('edit')}Corregir inventario</button>` : ''}
         ${!p && !l.skip ? `<div class="hint">${esc(l.why)}</div>
           <input type="search" data-inv-search="${i}" placeholder="Buscar en el inventario…" aria-label="Buscar producto para ${esc(l.desc)}" autocomplete="off"><div class="prod-results" id="invRes${i}"></div>
-          <button class="btn btn-sm btn-secondary" data-action="inv-skip" data-i="${i}">Es un servicio o no es de mi inventario</button>` : ''}
+          <button class="btn btn-sm btn-secondary" data-action="inv-skip" data-i="${i}">Es un servicio (o no es de mi inventario)</button>` : ''}
         ${l.skip || p ? `<button class="btn btn-sm btn-ghost" data-action="inv-undo" data-i="${i}">${icon('undo')}Cambiar</button>` : ''}
       </div>`;
     }).join('')}
@@ -4259,12 +4288,14 @@ function renderInvoice(){
     ${none ? `<div class="banner info" style="margin:12px 0">${icon('info')}<div>Esta factura no tiene productos de tu inventario, así que no hay nada que descontar ni venta que registrar. La mano de obra va como trabajo en el Calendario.</div></div>` : ''}
     ${same.length ? `<div class="banner warn" style="margin:12px 0">${icon('alert')}<div>Puede que ya tengas este cobro en el Calendario. No sumes el mismo dinero dos veces en la caja:${same.map(t => `<div class="inv-job"><span><b>${esc(t.client || 'Sin cliente')}</b> · ${esc(t.title)} · ${fmtDate(t.date)} · ${formatMoney(t.value)}</span><button class="btn btn-sm btn-secondary" data-action="edit-task" data-id="${esc(t.id)}">Ver trabajo</button></div>`).join('')}</div></div>` : ''}
     ${jobs.length ? `<div class="banner warn" style="margin:12px 0">${icon('alert')}<div>Ojo, no lo descuentes dos veces. Ya salió o está reservado: ${esc(jobs.join('; '))}. Si es la misma entrega, no registres esta venta.</div></div>` : ''}
+    ${none ? '' : '<div class="cart-total" style="font-size:16px;font-weight:600"><span id="invSaleTotal"></span></div>'}
     <div class="form-row" style="margin-top:12px">
       <div class="field"><label for="invMethod">¿Cómo te pagó?</label><select id="invMethod">${[...$('saleMethod').options].map(o => `<option value="${o.value}"${o.value === $('saleMethod').value ? ' selected' : ''}>${esc(o.text)}</option>`).join('')}</select></div>
       <button class="btn btn-secondary" data-action="clear-cart">Descartar</button>
-      <button class="btn btn-success" id="invConfirmBtn" data-action="confirm-sale"${pend.length || !CART.length ? ' disabled' : ''}>${icon('check')}Registrar venta</button>
+      <button class="btn btn-success" id="invConfirmBtn" data-action="confirm-sale"${pend.length || !CART.length ? ' disabled' : ''}>${icon('check')}${EDITING_SALE ? 'Completar venta' : 'Registrar venta'}</button>
     </div>
-    <p class="hint" style="margin:8px 0 0">${none ? '' : pend.length ? `Falta elegir ${plural(pend.length, 'producto', 'productos')}. La app recordará lo que elijas para la próxima factura.` : 'Al registrarla se descuenta del inventario y pasa a «Productos por comprar». Puedes cambiar cliente, fecha o precios abajo, en «Nueva venta».'}</p>`;
+    <p class="hint" style="margin:8px 0 0">${none ? '' : pend.length ? `Falta indicar ${plural(pend.length, 'línea', 'líneas')}: elige el producto o marca que es un servicio. La app recordará lo que elijas para la próxima factura.` : 'Los productos se descuentan del inventario y pasan a «Productos por comprar»; los servicios solo suman. Puedes cambiar cliente, fecha o precios abajo, en «Nueva venta».'}</p>`;
+  updateCartTotals();
 }
 function renderInvoicePick(inp){
   const f = inp.value.trim(), box = $('invRes' + inp.dataset.invSearch); if (!box) return;
@@ -4276,7 +4307,7 @@ function setInvoiceLine(i, change){
   Object.assign(l, change);
   learnInvoiceLine(l, l.skip ? { s: 1 } : l.pid != null ? { p: String(l.pid) } : null).catch(err => console.warn('Memoria de facturas', err));
   CART = CART.filter(r => r.inv !== i);
-  if (!l.skip && l.pid != null) CART.push(...invoiceCartRows(l, i));
+  CART.push(...invoiceCartRows(l, i));
   renderCart(); renderInvoice();
 }
 // El RUC o la cédula de la factura identifican al cliente: se guarda para reconocerlo la próxima vez.
@@ -6128,6 +6159,7 @@ const ACTIONS = {
   'pick-inventory-csv': () => $('importInventoryCSV').click(),
   'clear-inventory': () => clearInventory(),
   'cart-add': el => addToCart(el.dataset.id),
+  'cart-add-serv': el => addServiceToCart(el.dataset.id),
   'cart-remove': el => { CART.splice(Number(el.dataset.i), 1); renderCart(); renderSaleSearch(); },
   'clear-cart': () => { if (EDITING_SALE) cancelCorrection(); else clearCart(); },
   'confirm-sale': el => confirmSale(el),
@@ -6323,7 +6355,7 @@ function bindUI(){
    El Service Worker (sw.js) solo guarda los archivos públicos de la app.
    Nunca guarda el inicio de sesión ni las respuestas de Supabase.
    ===================================================================== */
-const APP_VERSION = '2026.12.29-6';   // igual que VERSION en sw.js
+const APP_VERSION = '2026.12.31-1';   // igual que VERSION en sw.js
 let PWA_REG = null, PWA_PROMPT = null, PWA_RELOADING = false, PWA_UPDATING = false, PWA_LEAVING = false;
 // Acciones que no guardan nada (navegar, abrir ventanas, ordenar…): se permiten sin conexión.
 const OFFLINE_OK = new Set(['nav', 'toggle-nav', 'toggle-theme', 'prev-month', 'next-month', 'go-today', 'open-day', 'open-day-selected',
@@ -6332,7 +6364,7 @@ const OFFLINE_OK = new Set(['nav', 'toggle-nav', 'toggle-theme', 'prev-month', '
   'repo-range', 'ask-ok', 'ask-cancel', 'ask-alt', 'sr-task', 'sr-product', 'sr-debtor', 'sr-client', 'client-history', 'client-open-task',
   'client-schedule', 'debtor-open', 'cli-pick', 'cli-unlink', 'sort-reset', 'th-sort', 'page-more', 'page-all', 'logout', 'face-login',
   'pwa-install', 'pwa-check-update', 'pwa-apply-update', 'pwa-later', 'pwa-ios-dismiss', 'reset-logo', 'pick-logo',
-  'edit-task', 'pay-task', 'edit-product', 'edit-service', 'edit-debtor', 'client-edit', 'cash-open', 'cart-add',
+  'edit-task', 'pay-task', 'edit-product', 'edit-service', 'edit-debtor', 'client-edit', 'cash-open', 'cart-add', 'cart-add-serv',
   'pro-add', 'pro-free', 'pro-remove', 'pro-clear', 'pro-open', 'pro-edit', 'pro-share', 'pro-download',
   'order-toggle-all', 'order-copy', 'export-inventory', 'export-tasks']);
 function isOnline(){ return navigator.onLine !== false; }

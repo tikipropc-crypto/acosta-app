@@ -13,7 +13,7 @@
    index.html). Los dispositivos verán «Hay una versión nueva».
    ===================================================================== */
 'use strict';
-const VERSION = '2026.12.29-6';
+const VERSION = '2026.12.31-1';
 const CACHE = 'acosta-app-' + VERSION;
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
